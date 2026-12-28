@@ -13,7 +13,7 @@
 import { Hotas, createMockHotas, createCalibration, buildReportText, axisPosition, rawForPosition, THROTTLE_CAL_STEPS, THROTTLE_CENTERED, VERSION } from '../src/index.js';
 import { createAirplane, fromHotas, step, partItems, statusText } from './airplane.js';
 import { drawStick, hitStick, STICK_W, STICK_H } from './stick-picture.js';
-import { drawThrottle, hitThrottle, leverFromDrag, THROTTLE_W, THROTTLE_H } from './throttle-picture.js';
+import { drawThrottle, hitThrottle, leverFromDrag, throttleReadout, THROTTLE_W, THROTTLE_H } from './throttle-picture.js';
 import { createView3d } from './scene3d.js';
 import { createControls, BINDINGS } from './bindings.js';
 import { bytesHtml, changeLine, makeChips, updateChips } from './raw-view.js';
@@ -361,7 +361,10 @@ function tick(dt, now = performance.now()) {
   plane.throttleKnown = a.throttle !== pretend.throttle;
   step(plane, dt);
   drawStick(stickCtx, stickView(a.stick));
-  drawThrottle(throttleCtx, throttleView(a.throttle));
+  const tv = throttleView(a.throttle);
+  drawThrottle(throttleCtx, tv);
+  const ro = a.throttle ? throttleReadout(tv) : 'Levers: no throttle';
+  if ($('leverReadout').textContent !== ro) $('leverReadout').textContent = ro;
   $('rawStick').innerHTML = bytesHtml(a.stick);
   $('changeStick').textContent = changeLine(a.stick);
   $('rawThrottle').innerHTML = bytesHtml(a.throttle);

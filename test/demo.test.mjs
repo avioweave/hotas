@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createAirplane, fromHotas, step, sceneState, partItems, IDLE_RPM, FULL_RPM } from '../demo/airplane.js';
 import { hitStick, gripPoint, spotAt, spotLine, hitRadius, hat4Lit, povLit, stageLit, GRIP_SPOTS, BASE_SPOTS } from '../demo/stick-picture.js';
 import { STICK_BUTTON_BY_NUMBER, STICK_HATS } from '../src/index.js';
-import { hitThrottle, throttleSpots, hitBoxes, leverFromDrag, dialAngle, grooveShift, knobRoll, leverNotchY, scaleY, SCALE_TICKS } from '../demo/throttle-picture.js';
+import { hitThrottle, throttleSpots, hitBoxes, leverFromDrag, dialAngle, grooveShift, knobRoll, drawThrottle, THROTTLE_W, THROTTLE_H, throttleReadout, GUARD_BARS, leverNotchY, scaleY, SCALE_TICKS } from '../demo/throttle-picture.js';
 import { leverScale } from '../src/index.js';
 
 test('stick X = ailerons, Y = elevator, twist = rudder, throttle = engine', () => {
@@ -134,7 +134,7 @@ test('throttle picture: no two hit areas overlap, whatever the lever positions',
       const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
       assert.ok(!overlap, `${a.id} overlaps ${b.id} at ${JSON.stringify(v)}`);
     }
-    for (const b of boxes) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= 480 && b.y + b.h <= 480, `${b.id} inside the canvas`);
+    for (const b of boxes) assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= THROTTLE_W && b.y + b.h <= THROTTLE_H, `${b.id} inside the canvas`);
   }
 });
 
@@ -194,7 +194,7 @@ test('the throttle layout as seen on the real unit', () => {
   assert.ok(throttleSpots().find((x) => x.id === 'K1').behind);
 });
 
-test('dials: F, RTY3, RTY4 turn clockwise on screen; G (upside down) turns the other way for the same change', () => {
+test('dials: RTY3 / RTY4 turn clockwise on screen; F and G scroll their grooves as confirmed by hand', () => {
   for (const b of hitBoxes().filter((x) => x.kind === 'dial')) {
     const up = b.spot.upsideDown, a0 = dialAngle(0, up), a1 = dialAngle(0.5, up), a2 = dialAngle(1, up);
     if (up) assert.ok(a0 > a1 && a1 > a2, `${b.id}: drawn angle falls as Rz rises`);
@@ -203,9 +203,34 @@ test('dials: F, RTY3, RTY4 turn clockwise on screen; G (upside down) turns the o
   }
   const dF = dialAngle(0.6, false) - dialAngle(0.4, false), dG = dialAngle(0.6, true) - dialAngle(0.4, true);
   const sF = grooveShift(0.6, false) - grooveShift(0.4, false), sG = grooveShift(0.6, true) - grooveShift(0.4, true);
-  assert.ok(sF < 0 && sG > 0 && Math.abs(sF + sG) < 1e-9, 'F and G (profiles): the grooves scroll opposite ways for the same change');
+  assert.ok(sF < 0, 'F: grooves scroll left as Z rises');
+  assert.ok(sG < 0, 'G: grooves scroll left as Rz rises (flipped in 0.1.4: the other way looked backwards by hand)');
   assert.equal(grooveShift(0, false), -0); assert.ok(Math.abs(grooveShift(1, true)) > 40, 'a full turn scrolls them a long way');
   assert.ok(dF > 0 && dG < 0 && Math.abs(dF + dG) < 1e-9, 'same delta, opposite rotation');
+});
+
+test('0.1.4: F / G short straight part, MODE stacked, no readout text on the drawing, guard bars both sides', async () => {
+  const F = throttleSpots().find((x) => x.id === 'F'), G = throttleSpots().find((x) => x.id === 'G');
+  assert.ok(F.h <= 26 && G.h <= 26, 'profiles: the straight part is about a quarter of 0.1.3\'s (34 -> 9 px)');
+  const at = (id) => centerOf(hitBoxes().find((b) => b.id === id));
+  const [m1, m2, s1] = ['MODE M1', 'MODE M2', 'MODE S1'].map(at);
+  assert.ok(Math.abs(m1[0] - m2[0]) < 1 && Math.abs(m2[0] - s1[0]) < 1 && m1[1] < m2[1] && m2[1] < s1[1], 'M1 top, M2 middle, S1 bottom, one column');
+  const mode = hitBoxes().find((b) => b.id === 'MODE');
+  for (const [pos, dy] of [['M1', -18], ['M2', 0], ['S1', 18]]) assert.deepEqual(hitThrottle(mode.x + mode.w / 2, mode.y + mode.h / 2 + dy), { kind: 'mode', position: pos });
+  // every SW switch has a guard bar on both sides, clear of the switch and inside the base
+  const sws = hitBoxes().filter((b) => /^SW/.test(b.id));
+  for (const b of sws) {
+    assert.ok(GUARD_BARS.some((g) => g + 4 <= b.x && g > b.x - 70), `${b.id}: a bar on its left`);
+    assert.ok(GUARD_BARS.some((g) => g - 4 >= b.x + b.w && g < b.x + b.w + 70), `${b.id}: a bar on its right`);
+  }
+  assert.ok(Math.max(...GUARD_BARS) + 4 <= 490, 'the last bar is inside the base');
+  // no text but short labels: draw onto a recording context and check every string
+  const texts = [];
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'fillText' ? (s) => texts.push(String(s)) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  drawThrottle(ctx, { levers: { left: { mark: 13, power: 0, pos: 13 }, right: { mark: 13, power: 0, pos: 13 } }, power: 0, controls: { mode: 'M1' }, pressed: new Set() });
+  for (const t of texts) assert.ok(t.length <= 5 && !/mark|power|%/i.test(t), `only short labels on the drawing, not "${t}"`);
+  assert.ok(texts.includes('M1') && texts.includes('SW5') && texts.includes('G'));
+  assert.equal(throttleReadout({ levers: { left: { mark: 13, power: 0, pos: 13 }, right: { mark: 50, power: 0.33, pos: 50 } }, power: 0.165 }), 'Left: mark 13, 0% · Right: mark 50, 33% · Engine power 17%');
 });
 
 test('the left lever wheel rolls: stripes scroll up for 30, down for 31, still otherwise', () => {

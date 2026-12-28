@@ -17,7 +17,7 @@ to either part.
 
 **Live demo:** https://lewismoten.github.io/avioweave-hotas/ (Chrome or Edge; works without the hardware too)
 
-> Status: 0.1.3, early. Both parts are supported. The report layouts were read from the real units' own HID
+> Status: 0.1.4, early. Both parts are supported. The report layouts were read from the real units' own HID
 > descriptions; the throttle's controls and the stick's main controls were checked on real units (see "Seen on a
 > real throttle" and "Seen on a real stick"). Still open: see "Not confirmed yet". Only macOS + Chrome has been tried.
 
@@ -85,8 +85,8 @@ toward the pilot.
 | right lever | the lever | raw Y: about 7 forward (rests at 6-7), 1023 back |
 | right lever, top left, behind the lever | trigger I | 4 |
 | right lever, top right | trigger H | 5 |
-| right lever, hanging off its right side, upper | dial F, seen side-on: straight up, then in at 45 degrees to a flat top; grooved | raw Z, clockwise = 255; pressing it = button 2 |
-| right lever, hanging off its right side, directly below F | dial G, the mirror image of F (straight down, in at 45 degrees, flat bottom; mounted upside down), with nothing below it | raw Rz, clockwise = 255; pressing it = button 3. Its grooves scroll opposite to F's for the same change, as it looks from the seat |
+| right lever, hanging off its right side, upper | dial F, seen side-on: a short straight part, then in at 45 degrees to a flat top; grooved | raw Z, clockwise = 255; pressing it = button 2 |
+| right lever, hanging off its right side, directly below F | dial G, the mirror image of F (a short straight part down, in at 45 degrees, flat bottom; mounted upside down), with nothing below it | raw Rz, clockwise = 255; pressing it = button 3. Its grooves scroll the same way as F's for a rising value (confirmed by hand) |
 | right lever, left of F / G, halfway between them | slide switch, labeled "SLD" (as best read: the print is hard to read) | ONE latching bit: button 33 held = right, released = left |
 | right lever, below SLD, left | E (a parallelogram button) | 1 |
 | right lever, below E | thumb stick | raw Rx: pushed forward = 255, pulled back = 0; raw Ry: up = 0, down = 255; rests at 127 / 127; pressed straight down = button 32 |
@@ -97,7 +97,7 @@ toward the pilot.
 | base, right side, 4th (left) | toggle TGL1 | up 12, down 13 |
 | base, right side, 5th (right) | dial RTY3 | raw Dial, clockwise = 255 |
 | base, right side, 6th (left) | dial RTY4 | raw Slider, clockwise = 255 |
-| base, bottom row, left to right (wider than the column above, which ends over half of SW5/6) | MODE knob (3 positions; the selected one lights green), then the toggles SW1/SW2, SW3/SW4, SW5/SW6, with metal guard bars between them | MODE: M1 = 34, M2 = 35, S1 = 36 (exactly one held); each SW is one momentary toggle labeled at both ends: up = SW1 / SW3 / SW5 (6, 8, 10), down = SW2 / SW4 / SW6 (7, 9, 11) |
+| base, bottom row, left to right (wider than the column above, which ends over half of SW5/6) | MODE switch (3 positions stacked: M1 top, M2 middle, S1 bottom; the selected one lights green), then the toggles SW1/SW2, SW3/SW4, SW5/SW6, with a metal guard bar on each side of every SW switch | MODE: M1 = 34, M2 = 35, S1 = 36 (exactly one held); each SW is one momentary toggle labeled at both ends: up = SW1 / SW3 / SW5 (6, 8, 10), down = SW2 / SW4 / SW6 (7, 9, 11) |
 
 The third MODE position is labeled "S1", as read from the first control map; a later note called it "M3". Not
 confirmed which is printed.
@@ -153,11 +153,11 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 | Thumb stick | Rx / Ry and its press (32) show correctly |
 | Hats | H3 and H4 show correctly |
 | Positions | dials F and G hang off the right side of the right lever, F above G; G hangs free (nothing below it); SLD left of F / G, halfway between them; trigger I at the top left, behind the lever; trigger H at the top right; the SW switches in one row level with MODE (MODE, SW1/2, SW3/4, SW5/6, left to right), spread wider than the TGL / RTY column, which ends over half of SW5/6; the lever lock at the lower left of the left lever; the silver wheel rolls up / down |
-| Dials F and G, side-on | F: straight up, then in at 45 degrees to a flat top, grooved; G: the mirror image (straight down, in at 45 degrees, flat bottom) |
-| Switch row | each SW is one toggle switch labeled at both ends (SW1 top, SW2 bottom; SW3 / SW4; SW5 / SW6), looking like the TGL switches; metal guard bars between them keep a hand from bumping them; no lights beside any switch |
-| MODE light | the selected MODE position lights green |
-| Ghost presses | hands off, every 1-2 s, one byte of the button area (bytes 2-5) reads with bits 1, 2, 5, 6 (0x66) or 0, 2, 5, 6 (0x65) set for about 10 ms: both ends of switches "pressed" at once. See "Ghost presses" |
-| Dial G direction | mounted upside down: turned the way the pilot turns it, it moves opposite to F, so the picture scrolls its grooves the other way |
+| Dials F and G, side-on | F: a short straight (90 degree) part, about a quarter as tall as 0.1.3 drew it, then in at 45 degrees to a flat top, grooved; G: the mirror image (flat bottom) |
+| Switch row | each SW is one toggle switch labeled at both ends (SW1 top, SW2 bottom; SW3 / SW4; SW5 / SW6), looking like the TGL switches; metal guard bars keep a hand from bumping them, with a bar on each side of every SW switch (SW5/6 has one on its right too); no lights beside any switch |
+| MODE switch | three positions stacked vertically, M1 at the top, M2 in the middle, S1 at the bottom; the selected one lights green |
+| Ghost presses | this unit sends occasional one-report glitches whatever the hub or power (seen on two powered hubs, more often on the second, and off a wireless charging pad): exactly one of bytes 2-6 (the button bytes) jumps to 0xFF (all on) for a single report, everything else as in the reports around it (earlier logs also showed 0x66 / 0x65). The library drops these frames (see "Ghost presses") |
+| Dial G direction | confirmed by hand: spun and watched on screen, G's grooves must scroll the same way as F's for a rising value (0.1.3's opposite scroll looked backwards) |
 | Lever ends | raw 1023 fully back; about 14 / 7 forward (0 held hard), springing back to 11 / 6-7 |
 | Printed scale | printed marks measured by eye; ± a few marks (see "The printed scale"). Not confirmed against the demo's readout yet |
 
@@ -184,26 +184,35 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 
 ## Ghost presses: why some reports are ignored
 
-Seen on a real throttle, untouched: every second or two a report arrives in which one byte of the button area
-(bytes 2-5) has bits 1, 2, 5 and 6 (0x66) or 0, 2, 5 and 6 (0x65) set, and about 10 ms later the normal report comes
-back. Decoded, that is both ends of switches at once (TGL up AND down, SW1 and SW2), the dial presses, or hat
-directions, and the right lever jumps (byte 2's low bits are its top bits).
+Seen on a real throttle, untouched, on two different powered hubs (more often on the second) and away from a
+wireless charging pad: now and then ONE report arrives in which exactly one of bytes 2-6, the bytes that hold the
+button bits, reads 0xFF (all on), while every other byte matches the reports before and after it. Its owner's raw
+frames, against the idle report `ff ff 0f 00 00 00 30 57 7f 19 7f ff ff`:
 
-What was checked: the throttle's own description (one input report, no report id, 13 bytes: X 10 bits, Y 10 bits,
-36 buttons, six 8-bit axes, no padding), the decoder (bit offsets from the description, least significant bit
-first, WebHID strips no id byte because there is none), report ids (other ids are ignored), short reports, and the
-settings interface (never opened). The bits really are in the reports as sent, so this is not a parsing mistake; it
-looks like the device or its USB connection. A raw capture (**Copy raw log**) would tell more: whether the bad
-reports are the same 13-byte report, and what else is in them.
+```
+ff ff 0f ff 00 00 30 57 7f 19 7f fd ff   byte 3 -> ff
+ff ff 0f 00 ff 00 30 57 7f 19 7f ff ff   byte 4 -> ff
+ff ff ff 00 00 00 30 57 7f 19 7f ff ff   byte 2 -> ff (its low bits are the right lever's top bits)
+ff ff 0f 00 00 ff 30 57 7f 19 7f ff ff   byte 5 -> ff (seen twice)
+ff ff 0f 00 00 00 ff 57 7f 19 7f ff ff   byte 6 -> ff
+```
+
+Decoded, that is a whole row of buttons at once (both ends of switches, the dial presses, hat directions) and, for
+byte 2, a jump of the right lever. Earlier logs showed partial patterns (0x66 / 0x65) in the same bytes. The
+description and the decoding were checked byte by byte (one input report, no report id, 13 bytes); the bytes really
+arrive like that. It is the device itself, not the hub, the power or the parser.
 
 The library filters them (on by default):
 
-- a report showing both ends of one switch, or opposite directions of one hat, is ignored (`IMPOSSIBLE_PAIRS`,
-  counted in `part.stats.glitches`, logged with its hex);
-- a button change only counts once it has lasted `settleMs` (default 20 ms); one that flips back sooner is dropped
-  (`part.stats.transient`). The axes of a held-back report wait with it, so the lever doesn't jump either.
+- **all-on byte:** a report in which a button byte becomes 0xFF is held until the next report. Back to normal
+  there: the held report is dropped whole, logged as "ignored a glitch: byte N briefly read all-on (known device
+  glitch)" (`part.stats.spikes`). A real 0xFF must hold for 2 or more reports in a row;
+- **impossible pairs:** a report showing both ends of one switch, or opposite directions of one hat, is ignored
+  (`IMPOSSIBLE_PAIRS`, `part.stats.glitches`, logged with its hex);
+- **20 ms rule:** a button change only counts once it has lasted `settleMs` (default 20 ms); one that flips back
+  sooner is dropped (`part.stats.transient`). The axes of a held-back report wait with it, so the lever doesn't jump.
 
-`new Hotas({ settleMs: 0 })` turns the time filter off (the demo does this for its pretend devices, which answer
+`new Hotas({ settleMs: 0 })` turns the time rule off (the demo does this for its pretend devices, which answer
 clicks at once). Every report, kept or not, is sent as a `report` event (`{ reportId, length, hex, at, verdict }`);
 the demo keeps them in a raw log (**Copy raw log**) and puts the last lines in **Copy report**.
 
@@ -353,8 +362,8 @@ python3 -m http.server 8000     # then open http://localhost:8000/
 The page fits one screen on a laptop (no page scrolling at 1440x760 or 1280x700; on a phone the pictures stack). On
 the left: the **throttle** and the **stick**, drawn live and laid out like the real units (see the two "control by
 control" tables). The throttle picture shows the printed scale between the levers (0-100, then the extra zone) with
-each lever's notch beside its mark, each lever's mark and power below, and the dials turning as they look from the
-seat (G, mounted upside down, turns opposite to F). The pictures are kept plain: short labels, with state shown by
+each lever's notch beside its mark, and dials F and G side-on with grooves that scroll as they turn. Each lever's
+mark and power and the engine power are shown in a line under the raw bytes, not on the drawing. The pictures are kept plain: short labels, with state shown by
 highlight or rotation. The **Legend** (next to the tools) explains the rest: dashed = behind (trigger I, K1), the
 rolling silver wheel, the lever lock (the computer can't read it), and what is not placed or confirmed yet.
 Without hardware they are **pretend devices**: drag a lever grip up (forward), drag the stick to tilt it, the twist
@@ -475,8 +484,8 @@ stream stays quiet, a slow drift still registers), both calibrations, the thrott
 point), dials and their presses, mode knob, slide switch and hats, both pictures' hit areas (each control's area hits
 its own button, no two areas overlap, the rockers' halves, the dials turn clockwise, the hats light the right element,
 each lever's notch sits beside its mark, the stick's confirmed layout, two-stage levers), the toggle helpers (edges
-and debounce), the glitch filter (a replay of the real throttle's hands-off ghost reports: zero presses, zero
-binding changes), the demo's bindings (look around, arming, latched lights, trim), the shared-origin device rules, the Gamepad fallback, Copy report and the
+and debounce), the glitch filter (replays of the real throttle's ghost reports, including its raw all-on frames:
+zero presses, zero binding changes, no lever or axis jumps), the demo's bindings (look around, arming, latched lights, trim), the shared-origin device rules, the Gamepad fallback, Copy report and the
 read-only rule. The browser test drives the demo page: pictures, 3D surfaces and propeller, raw bytes and changed
 bits, the printed scale (canvas pixels), the rolling wheel, the Legend, the bindings (the camera swings, the trigger
 needs the pinky switch, switches light the 3D airplane), ignored ghost reports and Copy raw log, labels, calibration, wrong devices, and the layout at 1440x760, 1280x700 and

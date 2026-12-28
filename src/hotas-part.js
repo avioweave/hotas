@@ -34,6 +34,9 @@
 // one byte of the button area reads 0x66 or 0x65 for about 10 ms, then the normal report again: both ends of
 // switches "pressed" at once. The description and the decoding were checked byte by byte; those bits really are in
 // the report as sent. So, as a safety net:
+//   - a report in which one button byte suddenly reads 0xFF (all on) is held until the next report: if that byte is
+//     back to normal there, the held report was the device's known one-report glitch and is dropped whole ("ignored a
+//     glitch: byte N briefly read all-on"; stats.spikes). A real 0xFF has to hold for 2 or more reports in a row;
 //   - a report in which both ends of one switch (or opposite directions of one hat) read pressed is ignored
 //     (IMPOSSIBLE_PAIRS; stats.glitches);
 //   - a button change only counts once it has lasted `settleMs` (default 20 ms): a change that flips back sooner is
@@ -86,7 +89,7 @@ export class HotasPart extends EventTarget {
     this._link = !!o.linkLevers;
     this.dialSettings = Object.fromEntries(Object.values(SPRING_DIALS).map(({ axis }) => [axis, { rest: o.dials?.[axis]?.rest ?? null, springs: o.dials?.[axis]?.springs ?? false }]));
     this._calOptions = this.part === 'throttle' ? mergeCal(THROTTLE_DEFAULT_CALIBRATION, o.calibration) : (o.calibration || {});
-    this.stats = { reports: 0, changed: 0, significant: 0, glitches: 0, transient: 0, short: 0 };
+    this.stats = { reports: 0, changed: 0, significant: 0, glitches: 0, transient: 0, short: 0, spikes: 0 };
     this.settleMs = o.settleMs ?? DEFAULT_SETTLE_MS;
     this.impossiblePairs = o.impossiblePairs ?? IMPOSSIBLE_PAIRS[this.part];
     this._pending = null;                  // a report whose button change has not lasted settleMs yet
@@ -121,6 +124,8 @@ export class HotasPart extends EventTarget {
     this.axisFields = this.report.fields.filter((f) => f.kind === 'axis');
     this.hatFields = this.report.fields.filter((f) => f.kind === 'hat');
     this.buttonNumbers = this.report.fields.filter((f) => f.kind === 'button').map((f) => f.number).sort((a, b) => a - b);
+    // bytes that hold at least one button bit (the throttle: 2-6)
+    this.buttonByteIndexes = [...new Set(this.report.fields.filter((f) => f.kind === 'button').flatMap((f) => { const out = []; for (let b = f.offset; b < f.offset + (f.size || 1); b++) out.push(b >> 3); return out; }))].sort((a, b) => a - b);
     this.reportBytes = Math.ceil(this.report.bits / 8);
     this.unknownBits = undescribedBits(this.report, this.reportBytes);
     this.calibration = {};
@@ -226,6 +231,25 @@ export class HotasPart extends EventTarget {
       return;
     }
     this.settle(at);
+    // all-on spike: one button byte reads 0xFF for a single report (a known device glitch). Hold the frame until the
+    // next report: still 0xFF there = real (go on as normal); back to normal = drop the held frame.
+    if (this._suspect) {
+      const sus = this._suspect;
+      this._suspect = null;
+      if (bytes[sus.byte] !== 0xff) {
+        this.stats.glitches++; this.stats.spikes++;
+        this._remember(sus.id, sus.hex, `ignored: byte ${sus.byte} briefly read all-on (known device glitch)`);
+        this.log(`ignored a glitch: byte ${sus.byte} briefly read all-on (known device glitch)`);
+      }
+    }
+    const spike = this.allOnSpike(bytes);
+    if (spike >= 0 && !this._spikeSeen?.has(spike)) {
+      this._suspect = { byte: spike, hex, id, at };
+      this._spikeSeen = new Set([spike]);
+      tell('held back (all-on byte)');
+      return;
+    }
+    if (spike < 0) this._spikeSeen = null;
     const pending = this._pending;
     const last = this.history[this.history.length - 1];
     if (this._lastBytes && sameBytes(this._lastBytes, bytes)) {
@@ -257,6 +281,16 @@ export class HotasPart extends EventTarget {
     if (pending) this._dropPending(at);
     tell('ok');
     this._commit(id, bytes, frame);
+  }
+
+  /**
+   * A button byte (one holding button bits) that reads 0xFF now but not in the last counted report: its index, or -1.
+   * Seen on a real throttle: exactly one of bytes 2-6 jumps to 0xFF for one report, whatever the hub or power.
+   */
+  allOnSpike(bytes) {
+    if (!this._lastBytes) return -1;
+    for (const i of this.buttonByteIndexes) if (bytes[i] === 0xff && this._lastBytes[i] !== 0xff) return i;
+    return -1;
   }
 
   /** The first impossible pair in a set of pressed buttons ('TGL1 up + down'), or ''. */

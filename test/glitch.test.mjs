@@ -105,3 +105,56 @@ test('short reports are ignored (missing bytes would read as released buttons)',
   part.settle(200);
   assert.deepEqual(events, []); assert.equal(part.stats.short, 1);
 });
+
+// Lewis's raw frames, second powered hub (more often there). Baseline idle, then each bad frame between baselines:
+// exactly one of bytes 2-6 jumps to 0xFF for one report.
+const hexBytes = (h) => Uint8Array.from(h.split(' ').map((x) => parseInt(x, 16)));
+const BASELINE = 'ff ff 0f 00 00 00 30 57 7f 19 7f ff ff';
+const SPIKES = [
+  ['ff ff 0f ff 00 00 30 57 7f 19 7f fd ff', 3],
+  ['ff ff 0f 00 ff 00 30 57 7f 19 7f ff ff', 4],
+  ['ff ff ff 00 00 00 30 57 7f 19 7f ff ff', 2],
+  ['ff ff 0f 00 00 ff 30 57 7f 19 7f ff ff', 5],
+  ['ff ff 0f 00 00 ff 30 57 7f 19 7f ff ff', 5],
+  ['ff ff 0f 00 00 00 ff 57 7f 19 7f ff ff', 6],
+  ['ff ff 0f 00 00 ff 30 81 7f 81 7f ff ff', 5],
+];
+
+test("replaying Lewis's raw all-on frames between idle frames: dropped whole, nothing moves", async () => {
+  const bus = createMockHotas({ throttleSettings: false });
+  const h = new Hotas({ hid: bus.hid, gamepads: null });
+  let part = await h.connect(); if (part.part !== 'throttle') part = await h.connect();
+  assert.deepEqual(part.buttonByteIndexes, [2, 3, 4, 5, 6], 'button bits sit in bytes 2-6');
+  let t = 0;
+  part.handleReport(0, hexBytes(BASELINE), t); part.settle(t += 100);
+  const before = JSON.stringify({ raw: part.state.raw, buttons: [...part.state.buttons] });
+  const events = [], logs = [], controls = createControls();
+  for (const type of ['button', 'axis', 'hat', 'mode', 'slide']) part.addEventListener(type, (e) => events.push([type, e.detail.number ?? e.detail.axis ?? '']));
+  part.addEventListener('button', (e) => controls.button('throttle', e.detail.number, e.detail.pressed, t));
+  part.addEventListener('log', (e) => logs.push(e.detail.message));
+  for (const [frame, byte] of SPIKES) {
+    t += 1000; part.handleReport(0, hexBytes(frame), t);
+    t += 10; part.handleReport(0, hexBytes(BASELINE), t);
+    part.settle(t += 500);
+    assert.ok(logs.includes(`ignored a glitch: byte ${byte} briefly read all-on (known device glitch)`), `byte ${byte}: logged`);
+    logs.length = 0;
+  }
+  assert.deepEqual(events, [], 'zero presses, zero axis moves (the lever bits in byte 2 and the dials never jumped)');
+  assert.equal(JSON.stringify({ raw: part.state.raw, buttons: [...part.state.buttons] }), before);
+  assert.ok(Object.values(controls.systems).every((on) => !on), 'zero binding changes');
+  assert.equal(part.stats.spikes, SPIKES.length);
+});
+
+test('an all-on byte that holds for 2 reports in a row is real', async () => {
+  const bus = createMockHotas({ throttleSettings: false });
+  const h = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0, throttle: { impossiblePairs: [] } });
+  let part = await h.connect(); if (part.part !== 'throttle') part = await h.connect();
+  part.handleReport(0, hexBytes(BASELINE), 0);
+  const seen = [];
+  part.addEventListener('button', (e) => seen.push(e.detail.number));
+  part.handleReport(0, hexBytes('ff ff 0f 00 00 ff 30 57 7f 19 7f ff ff'), 10);
+  assert.deepEqual(seen, [], 'one report: held');
+  part.handleReport(0, hexBytes('ff ff 0f 00 00 ff 30 57 7f 19 7f ff fe'), 20);
+  assert.deepEqual(seen.sort((a, b) => a - b), [21, 22, 23, 24, 25, 26, 27, 28], 'still 0xFF in the next report: all of byte 5 counts');
+  assert.equal(part.stats.spikes, 0);
+});

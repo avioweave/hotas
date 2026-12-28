@@ -56,7 +56,7 @@ async function layoutCheck(label) {
 // canvas point (logical) -> page point
 async function canvasPoint(id, x, y) {
   const b = await page.locator('#' + id).boundingBox();
-  const [W, H] = id === 'stickPic' ? [400, 400] : [480, 480];
+  const [W, H] = id === 'stickPic' ? [400, 400] : [500, 480];
   return [b.x + (x * b.width) / W, b.y + (y * b.height) / H];
 }
 async function gripSpot(gx, gy) {
@@ -79,7 +79,7 @@ check('the Legend is closed by default and explains the picture when opened', aw
 await page.click('#legend summary');
 check('Legend: G turns the other way, I and K1 dashed, the lock is not read, pinky switch, unconfirmed stick items', await page.evaluate(() => {
   const t = document.querySelector('#legend .legendBox').innerText;
-  return document.getElementById('legend').open && /G, mounted upside down/.test(t) && /Dashed = behind/.test(t) && /lever lock\. The computer can't read it/.test(t) && /Pinky switch \(6\)/.test(t) && /Not yet confirmed/.test(t);
+  return document.getElementById('legend').open && /both scroll the same way/.test(t) && /Dashed = behind/.test(t) && /lever lock\. The computer can't read it/.test(t) && /Pinky switch \(6\)/.test(t) && /Not yet confirmed/.test(t);
 }));
 await shot({ path: `${out}/1440-legend.png` });
 await page.click('#legend summary');
@@ -194,6 +194,9 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
   }
   await page.evaluate(() => { const b = document.getElementById('linkLevers'); b.checked = false; b.dispatchEvent(new Event('change')); });
 }
+// the lever marks and engine power show beside the drawing (not on it)
+await page.evaluate(() => window.demo.pretendBus.throttle.set({ X: 1023, Y: 1023 })); await frame();
+check('lever readout beside the drawing: "Left: mark 13, 0% · Right: mark 13, 0% · Engine power 0%"', /^Left: mark 1[1-5], 0% · Right: mark 1[1-5], 0% · Engine power 0%$/.test(await page.textContent('#leverReadout')), await page.textContent('#leverReadout'));
 // the left lever's wheel rolls while 30 / 31 is held (canvas pixels change between frames), and is still otherwise
 {
   const sample = () => page.evaluate(async () => {
@@ -282,6 +285,13 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
     return { same: [...t.state.buttons].sort().join(',') === before, glitches: t.stats.glitches, newLog: window.demo.log.slice(log0).join('\n'), raw: window.demo.rawText(10) };
   });
   check('a TGL up + down report is ignored: no presses, logged with its hex, marked in the raw log', r.same && r.glitches >= 1 && /can't be real \(TGL2 up \+ down at once\)/.test(r.newLog) && !/button 14 \(/.test(r.newLog) && /id 0  13 B .*<- impossible/.test(r.raw));
+  const spike = await page.evaluate(() => {
+    const t = window.demo.active().throttle, log0 = window.demo.log.length, rest = t.state.bytes.slice(), bad = rest.slice(); bad[3] = 0xff;
+    const y = t.state.raw.Y;
+    window.demo.pretendBus.throttle.rawReport(bad); window.demo.pretendBus.throttle.rawReport(rest);
+    return { y: t.state.raw.Y === y, newLog: window.demo.log.slice(log0).join('\n') };
+  });
+  check('an all-on byte for one report is dropped: "ignored a glitch: byte 3 briefly read all-on (known device glitch)"', spike.y && /ignored a glitch: byte 3 briefly read all-on \(known device glitch\)/.test(spike.newLog) && !/button \d+ \(.*pressed/.test(spike.newLog), spike.newLog);
   await page.click('#copyRaw');
   check('Copy raw log copies every report with id, length and hex', await page.evaluate(() => /raw log: every report/.test(window.demo.lastRaw) && /pretend throttle +id 0  13 B /.test(window.demo.lastRaw)));
 }

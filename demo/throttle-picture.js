@@ -10,15 +10,17 @@
 //     H3, then H4 below it, to the right of E. Trigger I behind the lever at the top left (dashed), H at the top right.
 //   - BASE, right side, top to bottom, alternating right / left: TGL4, TGL3, TGL2, TGL1 (two-way toggles), the dials
 //     RTY3 and RTY4.
-//   - BASE, bottom row, wider than the column above (it ends over half of SW5/6): the 3-position MODE knob (its
-//     selected position lights green, as on the unit), then the toggles SW1/SW2, SW3/SW4, SW5/SW6 (each one switch:
-//     the odd number at its top end, the even one at its bottom end), with metal guard bars between them.
-// No lights beside the switches: the real unit has none. Short labels only; the levers' readouts sit in the base.
+//   - BASE, bottom row, wider than the column above (it ends over half of SW5/6): the 3-position MODE switch
+//     (positions stacked M1 top, M2, S1 bottom; the selected one lights green, as on the unit), then the toggles
+//     SW1/SW2, SW3/SW4, SW5/SW6 (each one switch: the odd number at its top end, the even one at its bottom end),
+//     with a metal guard bar on each side of every SW switch.
+// No lights beside the switches: the real unit has none. Only short control labels: the lever marks and engine
+// power are shown beside the drawing (throttleReadout()), never on it.
 // Pure drawing + hit testing; every clickable area is an axis-aligned box (hitBoxes()), so hits match what is drawn
 // and the tests can prove no two areas overlap.
 import { SCALE_BACK, SCALE_END, EXTRA_LINES } from '../src/index.js';
 
-export const THROTTLE_W = 480, THROTTLE_H = 480;
+export const THROTTLE_W = 500, THROTTLE_H = 480;   // a little wider than tall: room for SW5/6's right guard bar
 const TRAVEL = 100;                         // px a grip slides from the back stop to the forward stop
 // The printed scale, drawn the way the throttle's base has it (src/lever-scale.js): marks 0-100 along the travel where
 // they really fall (0 sits just behind the back stop and can't be reached; the back stop is at about 13), then the
@@ -37,10 +39,12 @@ export const SCALE_TICKS = [
 ];
 /** A lever's position on the printed scale from the view: state.levers (preferred) or a 0..1 travel fraction. */
 const leverPos = (v, lever) => v.levers?.[lever]?.pos ?? SCALE_BACK + (v[lever] ?? 0) * (SCALE_END - SCALE_BACK);
-const MODE_ANGLES = { M1: -50, M2: 0, S1: 50 };
+// MODE: a 3-position switch with its positions stacked, M1 at the top, M2 in the middle, S1 at the bottom
+const MODE_STEP = 18;
+const MODE_ANGLES = { M1: -1, M2: 0, S1: 1 };      // (kept name) each position's row: -1 top, 0 middle, 1 bottom
 const PANEL = { x: 380, y: 10, w: 90, h: 322 };
 // the bottom row: MODE, then SW1/2, SW3/4, SW5/6 spread out; SW5/6 is centered under the column's right edge
-const ROW = { y: 438, mode: 50, sw: [188, 323, 458] };
+const ROW = { y: 438, mode: 50, sw: [188, 322, 457] };
 const COL = { right: 446, left: 400 };
 
 /**
@@ -54,13 +58,15 @@ export function dialAngle(value, upsideDown = false) {
 }
 
 /**
- * How far (px) dial F's or G's grooves have scrolled sideways for a value 0..1. F turned clockwise (seen from above)
- * moves its pilot-facing side to the left; G hangs upside down, so for the same rise in value its grooves move the
- * other way (seen on a real throttle). F: negative = left; G: positive = right.
+ * How far (px) dial F's or G's grooves have scrolled sideways for a value 0..1 (negative = left). F turned clockwise
+ * (seen from above) moves its pilot-facing side to the left. G's grooves also move left as Rz rises: its owner turned
+ * it by hand and the earlier opposite drawing looked backwards (confirmed by hand on a real throttle). `upsideDown`
+ * is kept so a mount that does read the other way can be drawn with one change here.
  */
+export const GROOVE_SIGN = { F: -1, G: -1 };
 export function grooveShift(value, upsideDown = false) {
   const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
-  return (upsideDown ? 1 : -1) * v * 64;
+  return (upsideDown ? GROOVE_SIGN.G : GROOVE_SIGN.F) * v * 64;
 }
 
 /**
@@ -97,8 +103,8 @@ export function throttleSpots(v = {}) {
     R({ kind: 'button', id: 'I', n: 4, label: 'I', x: 150, y: 6, w: 28, h: 18, shape: 'trigger', behind: true }),   // behind the lever
     R({ kind: 'button', id: 'H', n: 5, label: 'H', x: 312, y: 6, w: 28, h: 18, shape: 'trigger' }),
     // F and G hang off the lever's right side, back to back on one mount; x, y = the middle of each profile
-    R({ kind: 'dial', id: 'F', axis: 'Z', n: 2, label: 'F', x: 354, y: 60, w: 40, h: 48, profile: true }),
-    R({ kind: 'dial', id: 'G', axis: 'Rz', n: 3, label: 'G', x: 354, y: 114, w: 40, h: 48, profile: true, upsideDown: true }),
+    R({ kind: 'dial', id: 'F', axis: 'Z', n: 2, label: 'F', x: 354, y: 72, w: 40, h: 24, profile: true }),
+    R({ kind: 'dial', id: 'G', axis: 'Rz', n: 3, label: 'G', x: 354, y: 102, w: 40, h: 24, profile: true, upsideDown: true }),
     R({ kind: 'slide', id: 'SLD', n: 33, x: 270, y: 79, w: 48, h: 16 }),
     R({ kind: 'button', id: 'E', n: 1, label: 'E', x: 160, y: 112, w: 52, h: 22, shape: 'parallelogram' }),
     R({ kind: 'thumb', id: 'thumb', n: 32, x: 186, y: 172, r: 17 }),
@@ -119,10 +125,20 @@ function boxOf(s) {
     return { x: s.x - s.w / 2 - 2, y: s.y - s.h / 2 - 2, w: s.w + 4, h: s.h + 4 };
   }
   if (s.kind === 'hat4' || s.kind === 'thumb') return { x: s.x - s.r - 2, y: s.y - s.r - 2, w: 2 * s.r + 4, h: 2 * s.r + 4 };
-  if (s.kind === 'mode') return { x: s.x - s.r, y: s.y - s.r, w: 2 * s.r, h: 2 * s.r };
+  if (s.kind === 'mode') return { x: s.x - 9, y: s.y - MODE_STEP - 10, w: 18, h: 2 * MODE_STEP + 20 };
   return { x: s.x, y: s.y, w: s.w, h: s.h };
 }
-const modeLabelAt = (s, m) => { const a = ((MODE_ANGLES[m] - 90) * Math.PI) / 180; return { x: s.x + Math.cos(a) * (s.r + 20), y: s.y + Math.sin(a) * (s.r + 20) }; };
+const modeLabelAt = (s, m) => ({ x: s.x - 24, y: s.y + MODE_ANGLES[m] * MODE_STEP });
+/** Where the selected MODE position's stop sits on the switch (its green light). */
+export const modeStopAt = (s, m) => ({ x: s.x, y: s.y + MODE_ANGLES[m] * MODE_STEP });
+/** The guard bars' x positions: one each side of every SW switch (between two switches they share one). */
+export const GUARD_BARS = [ROW.sw[0] - 36, (ROW.sw[0] + ROW.sw[1]) / 2, (ROW.sw[1] + ROW.sw[2]) / 2, ROW.sw[2] + 24];
+
+/** The readout shown BESIDE the drawing (never on it): "Left: mark 13, 0% · Right: mark 13, 0% · Engine power 0%". */
+export function throttleReadout(v = {}) {
+  const one = (side) => { const l = v.levers?.[side]; return `${side === 'left' ? 'Left' : 'Right'}: ${!l ? '?' : l.pos > 100.5 ? 'extra' : `mark ${l.mark}`}${l ? `, ${pct(l.power)}` : ''}`; };
+  return `${one('left')} · ${one('right')} · Engine power ${pct(v.power)}`;
+}
 
 /** Every clickable box, labeled: [{ id, kind, x, y, w, h, spot }]. The MODE knob's three labels are boxes too. */
 export function hitBoxes(v = {}) {
@@ -147,7 +163,7 @@ export function hitThrottle(x, y, v = {}) {
     const s = b.spot, top = y < b.y + b.h / 2;
     switch (b.kind) {
       case 'modeLabel': return { kind: 'mode', position: b.position };
-      case 'mode': { const order = Object.keys(MODE_ANGLES), i = order.indexOf(v.controls?.mode); return { kind: 'mode', position: order[(i + 1) % order.length] }; }
+      case 'mode': { const row = Math.max(-1, Math.min(1, Math.round((y - s.y) / MODE_STEP))); return { kind: 'mode', position: Object.keys(MODE_ANGLES).find((m) => MODE_ANGLES[m] === row) }; }   // the stop nearest the click
       case 'toggle': return { kind: 'button', n: top ? s.up : s.down, latch: true };
       case 'rocker': case 'knob': return { kind: 'button', n: top ? s.up : s.down };
       case 'button': return { kind: 'button', n: s.n };
@@ -173,7 +189,6 @@ export const leverFromDrag = (pos0, y0, y) => Math.max(SCALE_BACK, Math.min(SCAL
 // Uncluttered on purpose: short control labels and the levers' Mark / Power readouts only. State shows by highlight
 // or rotation; the explanations live in the page's Legend and the README.
 const LIT = '#ffd166', IDLE = '#22272e', METAL = '#9aa4ae', MUTED = '#8b949e', GREEN = '#3fb950';
-const READ_Y = 380;                        // the readout line in the base
 const DRAW_ORDER = { dial: 2 };
 
 /**
@@ -188,9 +203,9 @@ export function drawThrottle(ctx, v) {
   // base: a band along the bottom and the tall right-side panel
   ctx.fillStyle = '#2a3038'; ctx.strokeStyle = '#3c444e'; ctx.lineWidth = 2;
   rr(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h, 12); ctx.fill(); ctx.stroke();
-  rr(ctx, 8, 322, 466, 150, 14); ctx.fill(); ctx.stroke();
-  // metal guard bars between the bottom-row switches (they keep a hand from bumping them)
-  for (const gx of [(ROW.mode + 26 + ROW.sw[0] - 10) / 2, (ROW.sw[0] + ROW.sw[1]) / 2, (ROW.sw[1] + ROW.sw[2]) / 2]) {
+  rr(ctx, 8, 322, 484, 150, 14); ctx.fill(); ctx.stroke();
+  // metal guard bars (they keep a hand from bumping the switches): one on each side of every SW switch
+  for (const gx of GUARD_BARS) {
     const g = ctx.createLinearGradient(gx - 4, 0, gx + 4, 0);
     g.addColorStop(0, '#5d656e'); g.addColorStop(0.5, '#c9d1d9'); g.addColorStop(1, '#5d656e');
     ctx.fillStyle = g; rr(ctx, gx - 4, ROW.y - 28, 8, 56, 4); ctx.fill();
@@ -209,16 +224,7 @@ export function drawThrottle(ctx, v) {
   for (const s of spots.filter((q) => q.kind === 'grip')) drawGrip(ctx, s);
   const rest = spots.filter((q) => q.kind !== 'grip').sort((a, b) => (DRAW_ORDER[a.kind] ?? 1) - (DRAW_ORDER[b.kind] ?? 1));
   for (const s of rest) drawSpot(ctx, v, s, on);
-  // readouts: one line across the base, above the switch row: each lever's printed mark and power, the engine power
-  const lv = v.levers;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  for (const [i, side] of ['left', 'right'].entries()) {
-    const l = lv?.[side], x = 20 + i * 140;
-    ctx.fillStyle = l?.extraLine || l?.extra > 0 ? '#ff8a70' : '#c9d1d9'; ctx.font = '11px system-ui, sans-serif';
-    ctx.fillText(`${side === 'left' ? 'Left' : 'Right'}: ${!l ? '?' : l.pos > 100.5 ? 'extra' : `mark ${l.mark}`}, ${l ? pct(l.power) : ''}`, x, READ_Y);
-  }
-  ctx.fillStyle = LIT; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.fillText(`Engine power ${pct(v.power)}`, 300, READ_Y);
-  ctx.textBaseline = 'alphabetic';
+  // no readout text on the drawing: the levers' marks and the engine power are shown beside it (throttleReadout())
   ctx.restore();
 }
 
@@ -307,18 +313,21 @@ function drawSpot(ctx, v, s, on) {
     }
     case 'mode': {
       const mode = v.controls?.mode;
-      ctx.fillStyle = '#2d333b'; ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      for (const m of Object.keys(MODE_ANGLES)) { const p = modeLabelAt(s, m); label(ctx, m, p.x, p.y, mode === m ? GREEN : MUTED, 10, mode === m); }
+      // a vertical slot with three stops; the lever sits at the selected one, which lights green (as on the unit)
+      ctx.fillStyle = '#1b2027'; ctx.strokeStyle = '#59636f'; ctx.lineWidth = 1.5;
+      rr(ctx, s.x - 7, s.y - MODE_STEP - 8, 14, 2 * MODE_STEP + 16, 7); ctx.fill(); ctx.stroke();
+      for (const m of Object.keys(MODE_ANGLES)) {
+        const p = modeLabelAt(s, m), q = modeStopAt(s, m);
+        label(ctx, m, p.x, p.y, mode === m ? GREEN : MUTED, 10, mode === m);
+        ctx.fillStyle = '#444c56'; ctx.beginPath(); ctx.arc(q.x, q.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
       if (mode) {
-        const a = ((MODE_ANGLES[mode] - 90) * Math.PI) / 180;
-        ctx.strokeStyle = '#e6edf3'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(a) * (s.r - 3), s.y + Math.sin(a) * (s.r - 3)); ctx.stroke();
-        // the selected position's green light, as on the unit: a glowing dot on the rim
-        const lx = s.x + Math.cos(a) * (s.r + 7), ly = s.y + Math.sin(a) * (s.r + 7);
+        const q = modeStopAt(s, mode);
+        const lx = q.x, ly = q.y;
         const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, 7);
         glow.addColorStop(0, 'rgba(63,185,80,0.9)'); glow.addColorStop(1, 'rgba(63,185,80,0)');
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#7ee787'; ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#7ee787'; ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, Math.PI * 2); ctx.fill();
       }
       break;
     }
@@ -377,7 +386,7 @@ function drawDial(ctx, v, s, pressed) {
  * body lights while pressed.
  */
 function drawProfile(ctx, s, val, pressed) {
-  const w = s.w, h = s.h, x0 = s.x - w / 2, taper = 10, straight = h - taper - 4, r = w / 2;
+  const w = s.w, h = s.h, x0 = s.x - w / 2, taper = 10, straight = h - taper - 5, r = w / 2;   // straight part: 9 px
   const up = !s.upsideDown, base = up ? s.y + h / 2 : s.y - h / 2, dir = up ? -1 : 1;
   const yS = base + dir * straight, yEnd = base + dir * (straight + taper);
   // the mount between F and G: a short stub from the lever's side
