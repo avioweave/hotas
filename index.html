@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvioWeave HOTAS demo</title>
+<meta name="description" content="Read a two-part hands-on-throttle-and-stick set (a flight stick and a twin throttle) in the browser with WebHID or the Gamepad API, and fly a 3D airplane's ailerons, elevator, rudder and engine with it. Works without hardware too.">
+<link rel="stylesheet" href="demo/style.css">
+<script type="importmap">{ "imports": { "three": "./demo/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>AvioWeave HOTAS <small>demo</small></h1>
+  <div id="connectBox">
+    <button type="button" id="connect" title="Pick the stick or the throttle in the browser's window (WebHID, Chrome or Edge). Do it twice to add both.">Connect stick or throttle</button>
+    <button type="button" id="useGamepad" title="Read them as game controllers (Gamepad API): works in more browsers. Move the stick after pressing this.">Use as game controller</button>
+    <button type="button" id="forgetAll" title="Disconnect and make the browser forget the stick and throttle (other devices are left alone)">Forget all</button>
+  </div>
+  <span id="status" class="status">Pretend stick and throttle: drag them below.</span>
+  <a class="src" href="https://github.com/lewismoten/avioweave-hotas">Source and documentation</a>
+</header>
+<p class="intro"><b>HOTAS</b> = "hands on throttle and stick": a flight stick for your right hand and a throttle for your left, with buttons on both, so you never let go. Mostly used for jets and spaceships in games.</p>
+<p id="wrongDevice" class="wrong" role="alert" hidden><span id="wrongText"></span> <small>(it is left alone: another AvioWeave page may use it)</small> <button type="button" id="pickAgain">Pick the stick or throttle</button></p>
+<p id="noHid" class="nohid" hidden>This browser can't talk to USB HID devices. The pretend stick always works; to read a real one here, press <b>Use as game controller</b>, or open this page in <b>Chrome</b> or <b>Edge</b> on a computer.</p>
+
+<main class="stage">
+  <div class="col-left">
+    <section class="card" id="devicesCard">
+      <h3><span id="title">Pretend throttle and stick</span> <small id="subtitle">drag the lever grips, the stick, the dials and thumb sticks; click buttons, hats, switches and the mode knob</small></h3>
+      <div class="pics">
+        <canvas id="throttlePic" class="pic tpic" width="440" height="400" aria-label="The throttle: two levers, the dials, hats and thumb stick on the right grip, and the switches, toggles and mode knob on the base"></canvas>
+        <canvas id="stickPic" class="pic spic" width="400" height="400" aria-label="The flight stick"></canvas>
+      </div>
+      <div class="rawbox">
+        <p class="raw" title="The stick's last input report, byte by byte (hex). Yellow bytes changed in the last real change."><b>Stick bytes</b> <span id="rawStick">(no report yet)</span></p>
+        <p class="raw small" id="changeStick" title="Which byte and bit changed last, and what the description says they hold">Last change: none yet</p>
+        <p class="raw" title="The throttle's last input report"><b>Throttle bytes</b> <span id="rawThrottle">(no report yet)</span></p>
+      </div>
+      <div class="chiprow"><span class="chiplabel">Stick</span><div id="chipsStick" class="chips" aria-label="Stick buttons: lit while held"></div></div>
+      <div class="chiprow"><span class="chiplabel">Throttle</span><div id="chipsThrottle" class="chips" aria-label="Throttle buttons: lit while held"></div></div>
+      <div id="calBar" class="tools cal" hidden>
+        <b id="calStep"></b> <span id="calText"></span> <span class="holdBar"><span id="calHold"></span></span>
+        <button type="button" id="calBack">Back</button> <button type="button" id="calSkip">Skip</button> <button type="button" id="calCancel">Cancel</button>
+        <span id="calHint" class="warnText"></span>
+      </div>
+      <div id="labelBar" class="tools cal" hidden>
+        <span id="labelText">Press any button on the stick or the throttle.</span>
+        <input type="text" id="labelInput" maxlength="40" hidden>
+        <button type="button" id="labelSave" hidden>Save</button>
+        <button type="button" id="labelDone">Done</button>
+      </div>
+      <div class="tools" id="toolsRow">
+        <button type="button" id="copyReport" title="Copy a plain-text report (browser, ids, what each device says, the last reports, your labels and the log) to paste into a message">Copy report</button>
+        <button type="button" id="calibrate" title="Eleven short steps: rest, then each end of the tilt, push/pull, twist and thumb stick. Each one moves on by itself once you hold the position for half a second">Calibrate stick</button>
+        <button type="button" id="labelButtons" title="Press a button on the device and type what it is. Your names are kept in this browser">Label buttons</button>
+        <label title="An axis only counts as moved (log, events) when it moves at least this share of its range. Real sticks jitter on their own">Moved = <select id="threshold"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option><option value="5">5%</option></select></label>
+        <button type="button" id="calibrateThrottle" title="Both levers forward and back, the two dials, the thumb stick, RTY3 and RTY4; each step moves on by itself">Calibrate throttle</button>
+        <label title="Both levers move together: the left lever drives both"><input type="checkbox" id="linkLevers"> link levers</label>
+        <span id="partList" class="partList"></span>
+      </div>
+    </section>
+  </div>
+  <div class="col-right">
+    <figure id="view3d" class="view3d">
+      <canvas id="plane3d" aria-label="3D view of the pretend airplane: stick tilt moves the ailerons, push/pull the elevator, twist the rudder, the throttle the engine"></canvas>
+      <p class="nogl" hidden>This browser can't draw 3D (no WebGL), so the airplane isn't shown. The word list in the dock tells what every part is doing.</p>
+    </figure>
+    <div class="under">
+      <span id="planeStatus" class="status"></span>
+      <label>View <select id="camera"><option value="rear">from behind</option><option value="front">front left</option></select></label>
+      <label title="Surfaces swing further so they are easier to see (not realistic)"><input type="checkbox" id="teaching"> teaching aids</label>
+    </div>
+    <div class="dock">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab on" data-tab="logTab">Log</button>
+        <button type="button" class="tab" data-tab="saysTab">What the device says</button>
+        <button type="button" class="tab" data-tab="buttonsTab">Buttons</button>
+        <button type="button" class="tab" data-tab="aboutTab">What is a HOTAS?</button>
+      </div>
+      <div id="logTab" class="tabpanel">
+        <div class="row small"><label><input type="checkbox" id="logAxes"> log axis moves</label> <button type="button" id="clearLog">Clear log</button></div>
+        <ul id="log" class="log" aria-label="Log"></ul>
+      </div>
+      <div id="saysTab" class="tabpanel" hidden>
+        <div class="row small"><select id="saysPart"><option value="stick">stick</option><option value="throttle">throttle</option></select> <button type="button" id="copySays">Copy</button> <span class="hint">the device's own description of its reports, in plain words</span></div>
+        <pre id="says" class="says"></pre>
+      </div>
+      <div id="buttonsTab" class="tabpanel" hidden>
+        <p class="hint">Throttle buttons are named from a real throttle. Stick buttons are known by number only: type a name to label one (kept in this browser). Stick "maybe" names come from public button charts and are not confirmed.</p>
+        <div class="tablewrap"><table class="btable"><thead><tr><th>Part</th><th>#</th><th>Where in the report</th><th>Your name</th><th>Known as / maybe</th></tr></thead><tbody id="buttonRows"></tbody></table></div>
+      </div>
+      <div id="aboutTab" class="tabpanel" hidden>
+        <p class="hint"><b>Stick</b> (right hand): tilt left/right = roll (the wings tip; ailerons), push/pull = pitch (nose down/up; elevator), twist = yaw (nose left/right; rudder). The small thumb stick and the hats usually look around or steer sensors. The trigger fires or talks on the radio.</p>
+        <p class="hint"><b>Throttle</b> (left hand): push the levers forward for more engine power. Two levers can run two engines, or move together (link levers). The dials, thumb stick, hats, switches, toggles and the MODE knob are free for anything (radar range, trim, landing gear, lights, weapon modes). In this demo the levers run the propeller.</p>
+        <ul id="partsList" class="legend"></ul>
+      </div>
+    </div>
+  </div>
+</main>
+<script type="module" src="demo/main.js"></script>
+</body>
+</html>
