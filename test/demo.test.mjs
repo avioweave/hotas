@@ -159,7 +159,7 @@ test('the throttle layout as seen on the real unit', () => {
   const order = ['TGL4', 'TGL3', 'TGL2', 'TGL1', 'RTY3', 'RTY4'];
   const boxes = order.map((id) => hitBoxes().find((b) => b.id === id));
   for (let i = 1; i < boxes.length; i++) assert.ok(centerOf(boxes[i])[1] > centerOf(boxes[i - 1])[1], `${order[i]} below ${order[i - 1]}`);
-  boxes.forEach((b, i) => assert.equal(centerOf(b)[0] > 426, i % 2 === 0, `${order[i]} on the ${i % 2 ? 'left' : 'right'}`));
+  boxes.forEach((b, i) => assert.equal(centerOf(b)[0] > 341, i % 2 === 0, `${order[i]} on the ${i % 2 ? 'left' : 'right'}`));
   const at = (id) => centerOf(hitBoxes().find((b) => b.id === id));
   // the bottom row: MODE, SW1/2, SW3/4, SW5/6 left to right, level with MODE, spread wider than the column above:
   // the column ends over half of SW5/6
@@ -170,7 +170,7 @@ test('the throttle layout as seen on the real unit', () => {
   const sw56 = hitBoxes().find((b) => b.id === 'SW5/SW6');
   assert.ok(Math.abs(colRight - (sw56.x + sw56.w / 2)) <= 3, 'the column above ends over the middle of SW5/6');
   for (const sp of throttleSpots().filter((x) => /^SW/.test(x.id))) assert.ok(sp.look === 'toggle' && /^SW\d$/.test(sp.upLabel) && /^SW\d$/.test(sp.downLabel), `${sp.id}: one toggle, two labels`);
-  // right lever: F above G, hanging off its right side; nothing under G; SLD left of F / G and halfway between them
+  // right lever: F above G, hanging off its right side; nothing under G; SLD in the gap between them (0.1.5)
   const F = throttleSpots().find((x) => x.id === 'F'), G = throttleSpots().find((x) => x.id === 'G');
   const grip = throttleSpots().find((x) => x.lever === 'right');
   assert.ok(F.profile && G.profile && G.upsideDown && !F.upsideDown, 'both drawn in profile; G is the mirror image');
@@ -180,8 +180,8 @@ test('the throttle layout as seen on the real unit', () => {
   assert.deepEqual(under.map((b) => b.id), [], 'nothing under G');
   assert.ok(at('H3')[0] < G.x - G.w / 2 && at('H3')[1] < at('H4')[1] && Math.abs(at('H3')[0] - at('H4')[0]) < 1, 'H3, then H4 below it, left of the dials');
   assert.ok(at('H3')[0] > at('E')[0], 'H3 right of E');
-  const sld = hitBoxes().find((b) => b.id === 'SLD'), Fb = hitBoxes().find((b) => b.id === 'F');
-  assert.ok(sld.x + sld.w <= Fb.x, 'SLD left of F / G');
+  const sld = throttleSpots().find((b) => b.id === 'SLD');
+  assert.ok(sld.y >= F.y + F.h / 2 && sld.y + sld.h <= G.y - G.h / 2, 'SLD in the gap between F and G');
   assert.ok(Math.abs(at('SLD')[1] - (F.y + G.y) / 2) < 1, 'SLD halfway between F and G');
   assert.ok(at('E')[1] < at('thumb')[1], 'E above the thumb stick');
   // triggers: I top-left (behind the lever, dashed), H top-right
@@ -223,7 +223,7 @@ test('0.1.4: F / G short straight part, MODE stacked, no readout text on the dra
     assert.ok(GUARD_BARS.some((g) => g + 4 <= b.x && g > b.x - 70), `${b.id}: a bar on its left`);
     assert.ok(GUARD_BARS.some((g) => g - 4 >= b.x + b.w && g < b.x + b.w + 70), `${b.id}: a bar on its right`);
   }
-  assert.ok(Math.max(...GUARD_BARS) + 4 <= 490, 'the last bar is inside the base');
+  assert.ok(Math.max(...GUARD_BARS) + 4 <= THROTTLE_W - 10, 'the last bar is inside the base');
   // no text but short labels: draw onto a recording context and check every string
   const texts = [];
   const ctx = new Proxy({}, { get: (t, k) => (k === 'fillText' ? (s) => texts.push(String(s)) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
@@ -265,4 +265,34 @@ test('the printed scale is drawn as on the throttle: 0-100, then the extra zone;
       }
     }
   }
+});
+
+test('0.1.5: a gap between F and G with SLD in it on their left edge; the E / thumb / H3 / H4 cluster low on the right; a thin grip', () => {
+  const sp = (id) => throttleSpots().find((x) => x.id === id);
+  const F = sp('F'), G = sp('G'), sld = sp('SLD'), grip = throttleSpots().find((x) => x.lever === 'right');
+  const fBottom = F.y + F.h / 2, gTop = G.y - G.h / 2;
+  assert.ok(gTop - fBottom >= 20, `a visible gap between F and G (${gTop - fBottom} px)`);
+  assert.ok(Math.abs(sld.x - (F.x - F.w / 2)) <= 1 && Math.abs(sld.x - (G.x - G.w / 2)) <= 1, 'SLD lined up with F / G\'s left edge');
+  assert.ok(sld.x + sld.w <= F.x + F.w / 2, 'SLD no wider than the dials');
+  const midY = grip.y + grip.h / 2 - 20;
+  for (const id of ['E', 'thumb', 'H3', 'H4']) {
+    const b = hitBoxes().find((x) => x.id === id), [cx, cy] = centerOf(b);
+    assert.ok(cy > G.y + G.h / 2, `${id} below G (the lower part of the grip)`);
+    assert.ok(cy > midY, `${id} in the lower half of the grip`);
+    assert.ok(cx > grip.x + 20, `${id} away from the grip's left edge`);
+  }
+  assert.ok(grip.w <= 140, `the right grip is thin (${grip.w} px, was 212)`);
+  assert.ok(THROTTLE_W <= 450, `the canvas is narrower than 0.1.4's 500 px (${THROTTLE_W})`);
+});
+
+test('0.1.5: every SW switch sits centered between its two guard bars (within 1 px)', () => {
+  const bars = [...GUARD_BARS].sort((a, b) => a - b);
+  const sws = hitBoxes().filter((b) => /^SW/.test(b.id)).sort((a, b) => a.x - b.x);
+  assert.equal(sws.length, 3); assert.equal(bars.length, 4, 'one bar each side of every switch, shared between neighbours');
+  sws.forEach((b, k) => {
+    const cx = b.x + b.w / 2, left = bars.filter((g) => g < cx).pop(), right = bars.find((g) => g > cx);
+    assert.equal(bars.indexOf(left), k, `${b.id}: its own left bar`);
+    assert.ok(Math.abs(cx - (left + right) / 2) <= 1, `${b.id} at ${cx}, bars ${left} / ${right}: centered`);
+    assert.ok(left + 4 <= b.x && right - 4 >= b.x + b.w, `${b.id} clear of both bars`);
+  });
 });

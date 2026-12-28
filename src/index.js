@@ -3,7 +3,7 @@
 // tilt, twist, thumb stick, hat and 17 buttons; the throttle's two levers, dials, thumb stick and 36 buttons. WebHID, with a Gamepad API
 // fallback. Read-only: nothing is ever sent to either part. No dependencies, no build step.
 // The throttle's controls were seen on a real throttle; their bit positions are read from its description at open.
-export const VERSION = '0.1.4';
+export const VERSION = '0.1.5';
 export { Hotas, FILTERS, partOf, isHotasDevice, WrongDeviceError, wrongDeviceMessage } from './hotas.js';
 export { HotasPart, DEFAULT_SMOOTHING } from './hotas-part.js';
 export { createCalibration, CAL_STEPS, STICK_CAL_STEPS, THROTTLE_CAL_STEPS, CAL_DEFAULTS } from './calibration.js';

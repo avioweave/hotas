@@ -17,7 +17,7 @@ to either part.
 
 **Live demo:** https://lewismoten.github.io/avioweave-hotas/ (Chrome or Edge; works without the hardware too)
 
-> Status: 0.1.4, early. Both parts are supported. The report layouts were read from the real units' own HID
+> Status: 0.1.5, early. Both parts are supported. The report layouts were read from the real units' own HID
 > descriptions; the throttle's controls and the stick's main controls were checked on real units (see "Seen on a
 > real throttle" and "Seen on a real stick"). Still open: see "Not confirmed yet". Only macOS + Chrome has been tried.
 
@@ -86,11 +86,11 @@ toward the pilot.
 | right lever, top left, behind the lever | trigger I | 4 |
 | right lever, top right | trigger H | 5 |
 | right lever, hanging off its right side, upper | dial F, seen side-on: a short straight part, then in at 45 degrees to a flat top; grooved | raw Z, clockwise = 255; pressing it = button 2 |
-| right lever, hanging off its right side, directly below F | dial G, the mirror image of F (a short straight part down, in at 45 degrees, flat bottom; mounted upside down), with nothing below it | raw Rz, clockwise = 255; pressing it = button 3. Its grooves scroll the same way as F's for a rising value (confirmed by hand) |
-| right lever, left of F / G, halfway between them | slide switch, labeled "SLD" (as best read: the print is hard to read) | ONE latching bit: button 33 held = right, released = left |
-| right lever, below SLD, left | E (a parallelogram button) | 1 |
+| right lever, hanging off its right side, below F with a gap between them | dial G, the mirror image of F (a short straight part down, in at 45 degrees, flat bottom; mounted upside down), with nothing below it | raw Rz, clockwise = 255; pressing it = button 3. Its grooves scroll the same way as F's for a rising value (confirmed by hand) |
+| right lever, in the gap between F and G, lined up with their left edge | slide switch, labeled "SLD" (as best read: the print is hard to read) | ONE latching bit: button 33 held = right, released = left |
+| right lever, lower right (with the thumb stick and H3 / H4) | E (a parallelogram button) | 1 |
 | right lever, below E | thumb stick | raw Rx: pushed forward = 255, pulled back = 0; raw Ry: up = 0, down = 255; rests at 127 / 127; pressed straight down = button 32 |
-| right lever, right of E (left of F / G) | hat H3 (silver, round), then hat H4 below it | H3: up 20, push (forward) 21, down 22, pull (back) 23; H4: 24-27 |
+| right lever, lower right: right of E, left of and below G | hat H3 (silver, round), then hat H4 below it | H3: up 20, push (forward) 21, down 22, pull (back) 23; H4: 24-27 |
 | base, right side, 1st (right) | toggle TGL4 | up 18, down 19 |
 | base, right side, 2nd (left) | toggle TGL3 | up 16, down 17 |
 | base, right side, 3rd (right) | toggle TGL2 | up 14, down 15 |
@@ -152,9 +152,9 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 | Dials | F, G, RTY3 and RTY4 show correctly; F and G stay where they are turned; their presses (2, 3) log correctly |
 | Thumb stick | Rx / Ry and its press (32) show correctly |
 | Hats | H3 and H4 show correctly |
-| Positions | dials F and G hang off the right side of the right lever, F above G; G hangs free (nothing below it); SLD left of F / G, halfway between them; trigger I at the top left, behind the lever; trigger H at the top right; the SW switches in one row level with MODE (MODE, SW1/2, SW3/4, SW5/6, left to right), spread wider than the TGL / RTY column, which ends over half of SW5/6; the lever lock at the lower left of the left lever; the silver wheel rolls up / down |
+| Positions | dials F and G hang off the right side of the right lever, F above G with a gap between them; G hangs free (nothing below it); SLD sits in the F / G gap, lined up with their left edge; E, the thumb stick and hats H3 / H4 sit low on the right of the grip (E above the thumb stick, H3 right of E, H4 below H3), which keeps the grip thin; trigger I at the top left, behind the lever; trigger H at the top right; the SW switches in one row level with MODE (MODE, SW1/2, SW3/4, SW5/6, left to right), spread wider than the TGL / RTY column, which ends over half of SW5/6; the lever lock at the lower left of the left lever; the silver wheel rolls up / down |
 | Dials F and G, side-on | F: a short straight (90 degree) part, about a quarter as tall as 0.1.3 drew it, then in at 45 degrees to a flat top, grooved; G: the mirror image (flat bottom) |
-| Switch row | each SW is one toggle switch labeled at both ends (SW1 top, SW2 bottom; SW3 / SW4; SW5 / SW6), looking like the TGL switches; metal guard bars keep a hand from bumping them, with a bar on each side of every SW switch (SW5/6 has one on its right too); no lights beside any switch |
+| Switch row | each SW is one toggle switch labeled at both ends (SW1 top, SW2 bottom; SW3 / SW4; SW5 / SW6), looking like the TGL switches; metal guard bars keep a hand from bumping them, with a bar on each side of every SW switch (SW5/6 has one on its right too), each switch centered between its two bars; no lights beside any switch |
 | MODE switch | three positions stacked vertically, M1 at the top, M2 in the middle, S1 at the bottom; the selected one lights green |
 | Ghost presses | this unit sends occasional one-report glitches whatever the hub or power (seen on two powered hubs, more often on the second, and off a wireless charging pad): exactly one of bytes 2-6 (the button bytes) jumps to 0xFF (all on) for a single report, everything else as in the reports around it (earlier logs also showed 0x66 / 0x65). The library drops these frames (see "Ghost presses") |
 | Dial G direction | confirmed by hand: spun and watched on screen, G's grooves must scroll the same way as F's for a rising value (0.1.3's opposite scroll looked backwards) |

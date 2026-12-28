@@ -6,21 +6,23 @@
 //   - RIGHT LEVER, face toward the pilot: dials F and G as a pair hanging off the lever's right SIDE, drawn straight-on
 //     in profile: F goes straight up, tapers in at 45 degrees to a flat top; G is its mirror image below (straight
 //     down, in at 45 degrees, flat bottom) with nothing under it. Turning shows as the grooves scrolling sideways.
-//     The SLD slide switch to the left of F / G, halfway between them; E (a parallelogram) above the thumb stick; hats
-//     H3, then H4 below it, to the right of E. Trigger I behind the lever at the top left (dashed), H at the top right.
+//     There is a gap between F and G, and the SLD slide switch sits in it, lined up with their left edge. The lower
+//     right of the grip holds E (a parallelogram) above the thumb stick, with hats H3, then H4 below it, to the right
+//     of E (left of G). Keeping that cluster low makes the grip thin. Trigger I behind the lever at the top left
+//     (dashed), H at the top right.
 //   - BASE, right side, top to bottom, alternating right / left: TGL4, TGL3, TGL2, TGL1 (two-way toggles), the dials
 //     RTY3 and RTY4.
 //   - BASE, bottom row, wider than the column above (it ends over half of SW5/6): the 3-position MODE switch
 //     (positions stacked M1 top, M2, S1 bottom; the selected one lights green, as on the unit), then the toggles
 //     SW1/SW2, SW3/SW4, SW5/SW6 (each one switch: the odd number at its top end, the even one at its bottom end),
-//     with a metal guard bar on each side of every SW switch.
+//     with a metal guard bar on each side of every SW switch; each switch sits exactly halfway between its bars.
 // No lights beside the switches: the real unit has none. Only short control labels: the lever marks and engine
 // power are shown beside the drawing (throttleReadout()), never on it.
 // Pure drawing + hit testing; every clickable area is an axis-aligned box (hitBoxes()), so hits match what is drawn
 // and the tests can prove no two areas overlap.
 import { SCALE_BACK, SCALE_END, EXTRA_LINES } from '../src/index.js';
 
-export const THROTTLE_W = 500, THROTTLE_H = 480;   // a little wider than tall: room for SW5/6's right guard bar
+export const THROTTLE_W = 444, THROTTLE_H = 480;   // thin grip (0.1.5): the base row still fits SW5/6's right guard bar
 const TRAVEL = 100;                         // px a grip slides from the back stop to the forward stop
 // The printed scale, drawn the way the throttle's base has it (src/lever-scale.js): marks 0-100 along the travel where
 // they really fall (0 sits just behind the back stop and can't be reached; the back stop is at about 13), then the
@@ -42,10 +44,16 @@ const leverPos = (v, lever) => v.levers?.[lever]?.pos ?? SCALE_BACK + (v[lever] 
 // MODE: a 3-position switch with its positions stacked, M1 at the top, M2 in the middle, S1 at the bottom
 const MODE_STEP = 18;
 const MODE_ANGLES = { M1: -1, M2: 0, S1: 1 };      // (kept name) each position's row: -1 top, 0 middle, 1 bottom
-const PANEL = { x: 380, y: 10, w: 90, h: 322 };
-// the bottom row: MODE, then SW1/2, SW3/4, SW5/6 spread out; SW5/6 is centered under the column's right edge
-const ROW = { y: 438, mode: 50, sw: [188, 322, 457] };
-const COL = { right: 446, left: 400 };
+const PANEL = { x: 298, y: 10, w: 90, h: 322 };
+const COL = { right: 364, left: 318 };
+// the bottom row: MODE, then SW1/2, SW3/4, SW5/6 spread out; the column above ends over the middle of SW5/6. The SW
+// switches sit on an even pitch with a guard bar halfway between neighbours, so each switch is centered between its bars.
+const SW_PITCH = 104, SW_LAST = COL.right + 11;
+const ROW = { y: 438, mode: 50, sw: [SW_LAST - 2 * SW_PITCH, SW_LAST - SW_PITCH, SW_LAST] };
+// the right grip: thin, with F / G hanging off its right side and the E / thumb / H3 / H4 cluster at its lower right
+const GRIP = { x: 140, w: 128 };
+const DIAL_X = GRIP.x + GRIP.w + 2;          // F / G's middle, just past the grip's right edge
+const DIAL_W = 40;
 
 /**
  * The on-screen angle of a dial's pointer, in degrees clockwise from straight up, for a value 0..1. F, RTY3 and RTY4
@@ -96,20 +104,22 @@ export function throttleSpots(v = {}) {
   });
   return [
     { kind: 'grip', id: 'left lever', lever: 'left', ...L({ x: 16, y: SCALE.top - NOTCH.left }), w: 100, h: 190, notch: NOTCH.left },
-    { kind: 'grip', id: 'right lever', lever: 'right', ...R({ x: 140, y: SCALE.top - NOTCH.right }), w: 212, h: 230, notch: NOTCH.right },
+    { kind: 'grip', id: 'right lever', lever: 'right', ...R({ x: GRIP.x, y: SCALE.top - NOTCH.right }), w: GRIP.w, h: 230, notch: NOTCH.right },
     L({ kind: 'knob', id: 'knob', up: 30, down: 31, x: 22, y: 50, w: 22, h: 38 }),          // edge-on wheel, rolls up / down
     L({ kind: 'rocker', id: 'K1', label: 'K1', up: 28, down: 29, x: 74, y: 64, w: 18, h: 36, behind: true }),
     L({ kind: 'lock', id: 'lock', x: 22, y: 196, w: 36, h: 18 }),                             // lower left of the left lever
     R({ kind: 'button', id: 'I', n: 4, label: 'I', x: 150, y: 6, w: 28, h: 18, shape: 'trigger', behind: true }),   // behind the lever
-    R({ kind: 'button', id: 'H', n: 5, label: 'H', x: 312, y: 6, w: 28, h: 18, shape: 'trigger' }),
-    // F and G hang off the lever's right side, back to back on one mount; x, y = the middle of each profile
-    R({ kind: 'dial', id: 'F', axis: 'Z', n: 2, label: 'F', x: 354, y: 72, w: 40, h: 24, profile: true }),
-    R({ kind: 'dial', id: 'G', axis: 'Rz', n: 3, label: 'G', x: 354, y: 102, w: 40, h: 24, profile: true, upsideDown: true }),
-    R({ kind: 'slide', id: 'SLD', n: 33, x: 270, y: 79, w: 48, h: 16 }),
-    R({ kind: 'button', id: 'E', n: 1, label: 'E', x: 160, y: 112, w: 52, h: 22, shape: 'parallelogram' }),
-    R({ kind: 'thumb', id: 'thumb', n: 32, x: 186, y: 172, r: 17 }),
-    R({ kind: 'hat4', id: 'H3', hat: 'H3', dirs: { up: 20, push: 21, down: 22, pull: 23 }, x: 262, y: 126, r: 20 }),
-    R({ kind: 'hat4', id: 'H4', hat: 'H4', dirs: { up: 24, push: 25, down: 26, pull: 27 }, x: 262, y: 174, r: 20 }),
+    R({ kind: 'button', id: 'H', n: 5, label: 'H', x: GRIP.x + GRIP.w - 46, y: 6, w: 28, h: 18, shape: 'trigger' }),
+    // F and G hang off the lever's right side with a gap between them; x, y = the middle of each profile
+    R({ kind: 'dial', id: 'F', axis: 'Z', n: 2, label: 'F', x: DIAL_X, y: 64, w: DIAL_W, h: 24, profile: true }),
+    R({ kind: 'dial', id: 'G', axis: 'Rz', n: 3, label: 'G', x: DIAL_X, y: 118, w: DIAL_W, h: 24, profile: true, upsideDown: true }),
+    // SLD in the gap, halfway between F and G, its left end lined up with their left edge
+    R({ kind: 'slide', id: 'SLD', n: 33, x: DIAL_X - DIAL_W / 2, y: 84, w: 36, h: 14 }),
+    // the lower-right cluster: E above the thumb stick, H3 right of E, H4 below H3 (all left of G, nothing under G)
+    R({ kind: 'button', id: 'E', n: 1, label: 'E', x: 152, y: 149, w: 52, h: 22, shape: 'parallelogram' }),
+    R({ kind: 'thumb', id: 'thumb', n: 32, x: 178, y: 208, r: 17 }),
+    R({ kind: 'hat4', id: 'H3', hat: 'H3', dirs: { up: 20, push: 21, down: 22, pull: 23 }, x: DIAL_X - DIAL_W / 2 - 24, y: 160, r: 20 }),
+    R({ kind: 'hat4', id: 'H4', hat: 'H4', dirs: { up: 24, push: 25, down: 26, pull: 27 }, x: DIAL_X - DIAL_W / 2 - 24, y: 206, r: 20 }),
     ...panel,
     // the bottom row of the base, left to right: MODE, then the three SW toggles (momentary: they spring back)
     { kind: 'mode', id: 'MODE', x: ROW.mode, y: ROW.y, r: 18 },
@@ -131,8 +141,8 @@ function boxOf(s) {
 const modeLabelAt = (s, m) => ({ x: s.x - 24, y: s.y + MODE_ANGLES[m] * MODE_STEP });
 /** Where the selected MODE position's stop sits on the switch (its green light). */
 export const modeStopAt = (s, m) => ({ x: s.x, y: s.y + MODE_ANGLES[m] * MODE_STEP });
-/** The guard bars' x positions: one each side of every SW switch (between two switches they share one). */
-export const GUARD_BARS = [ROW.sw[0] - 36, (ROW.sw[0] + ROW.sw[1]) / 2, (ROW.sw[1] + ROW.sw[2]) / 2, ROW.sw[2] + 24];
+/** The guard bars' x positions: one each side of every SW switch (between two switches they share one), so every switch is centered between its two bars. */
+export const GUARD_BARS = [ROW.sw[0] - SW_PITCH / 2, ...ROW.sw.map((x) => x + SW_PITCH / 2)];
 
 /** The readout shown BESIDE the drawing (never on it): "Left: mark 13, 0% · Right: mark 13, 0% · Engine power 0%". */
 export function throttleReadout(v = {}) {
@@ -203,14 +213,14 @@ export function drawThrottle(ctx, v) {
   // base: a band along the bottom and the tall right-side panel
   ctx.fillStyle = '#2a3038'; ctx.strokeStyle = '#3c444e'; ctx.lineWidth = 2;
   rr(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h, 12); ctx.fill(); ctx.stroke();
-  rr(ctx, 8, 322, 484, 150, 14); ctx.fill(); ctx.stroke();
+  rr(ctx, 8, 322, THROTTLE_W - 16, 150, 14); ctx.fill(); ctx.stroke();
   // metal guard bars (they keep a hand from bumping the switches): one on each side of every SW switch
   for (const gx of GUARD_BARS) {
     const g = ctx.createLinearGradient(gx - 4, 0, gx + 4, 0);
     g.addColorStop(0, '#5d656e'); g.addColorStop(0.5, '#c9d1d9'); g.addColorStop(1, '#5d656e');
     ctx.fillStyle = g; rr(ctx, gx - 4, ROW.y - 28, 8, 56, 4); ctx.fill();
   }
-  ctx.fillStyle = '#0b0f14'; rr(ctx, 60, 60, 12, 296, 6); ctx.fill(); rr(ctx, 252, 40, 12, 316, 6); ctx.fill();
+  ctx.fillStyle = '#0b0f14'; rr(ctx, 60, 60, 12, 296, 6); ctx.fill(); rr(ctx, GRIP.x + GRIP.w / 2 - 6, 40, 12, 316, 6); ctx.fill();
   const spots = throttleSpots(v);
   // the printed scale between the grips: 0, 50, 100 labeled; the two extra-zone lines in orange
   ctx.lineWidth = 1;
@@ -281,7 +291,7 @@ function drawSpot(ctx, v, s, on) {
       const right = v.controls?.slide === 'right';
       ctx.fillStyle = '#1b2027'; rr(ctx, s.x, s.y, s.w, s.h, 6); ctx.fill();
       ctx.fillStyle = right ? LIT : METAL; rr(ctx, right ? s.x + s.w / 2 : s.x + 2, s.y + 2, s.w / 2 - 2, s.h - 4, 4); ctx.fill();
-      label(ctx, 'SLD', s.x + s.w / 2, s.y + s.h + 8);
+      label(ctx, 'SLD', s.x - 12, s.y + s.h / 2);            // to its left: the gap between F and G has no room below
       break;
     }
     case 'button': {
@@ -389,8 +399,8 @@ function drawProfile(ctx, s, val, pressed) {
   const w = s.w, h = s.h, x0 = s.x - w / 2, taper = 10, straight = h - taper - 5, r = w / 2;   // straight part: 9 px
   const up = !s.upsideDown, base = up ? s.y + h / 2 : s.y - h / 2, dir = up ? -1 : 1;
   const yS = base + dir * straight, yEnd = base + dir * (straight + taper);
-  // the mount between F and G: a short stub from the lever's side
-  if (up) { ctx.fillStyle = '#59636f'; rr(ctx, x0 - 4, base, w + 8, 8, 2); ctx.fill(); }
+  // each dial's mount: a short stub on its base, facing the gap (where SLD sits)
+  ctx.fillStyle = '#59636f'; rr(ctx, x0 - 4, up ? base : base - 4, w + 8, 4, 2); ctx.fill();
   const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);          // round body: dark edges, light middle
   g.addColorStop(0, '#4a525c'); g.addColorStop(0.45, pressed ? LIT : '#c3cad1'); g.addColorStop(1, '#4a525c');
   ctx.fillStyle = g; ctx.strokeStyle = pressed ? LIT : '#d0d7de'; ctx.lineWidth = 1.2;

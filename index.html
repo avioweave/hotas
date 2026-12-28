@@ -28,7 +28,7 @@
     <section class="card" id="devicesCard">
       <h3><span id="title">Pretend throttle and stick</span> <small id="subtitle">drag the lever grips, the stick, the dials and thumb sticks; click buttons, hats, switches and the mode knob</small></h3>
       <div class="pics">
-        <canvas id="throttlePic" class="pic tpic" width="500" height="480" aria-label="The throttle: two levers, the dials, hats and thumb stick on the right grip, and the switches, toggles and mode knob on the base"></canvas>
+        <canvas id="throttlePic" class="pic tpic" width="444" height="480" aria-label="The throttle: two levers, the dials, hats and thumb stick on the right grip, and the switches, toggles and mode knob on the base"></canvas>
         <canvas id="stickPic" class="pic spic" width="400" height="400" aria-label="The flight stick"></canvas>
       </div>
       <div class="rawbox">
@@ -66,10 +66,11 @@
             <ul>
               <li>Yellow = pressed, on, or turned. Each lever's yellow notch points at its printed mark; the line under the throttle bytes shows each lever's mark and power (100% at mark 100) and the engine power. The orange lines are the extra zone past 100 (meaning not confirmed).</li>
               <li>F and G are drawn side-on, hanging off the right lever: turning shows as the grooves scrolling sideways (both scroll the same way for a rising value, as confirmed by hand). A dial lights while you press it (F = button 2, G = button 3). RTY3 and RTY4 turn clockwise as you turn them clockwise.</li>
+              <li>SLD sits in the gap between F and G, lined up with their left edge. E, the thumb stick and hats H3 / H4 sit low on the right of the grip.</li>
               <li>Dashed = behind: trigger I (behind the right lever) and rocker K1 (back of the left lever).</li>
               <li>The silver wheel on the left lever rolls up (30) or down (31): its stripes scroll that way.</li>
               <li>The small lever at the lower left of the left lever is the lever lock. The computer can't read it; "link levers" does the same in software.</li>
-              <li>MODE (positions stacked M1, M2, S1 top to bottom; the third label is read as S1; the selected one lights green), then the switches SW1/SW2, SW3/SW4, SW5/SW6, with a guard bar on each side of each: up = the odd number, down = the even one.</li>
+              <li>MODE (positions stacked M1, M2, S1 top to bottom; the third label is read as S1; the selected one lights green), then the switches SW1/SW2, SW3/SW4, SW5/SW6, with a guard bar on each side of each (each switch centered between its bars): up = the odd number, down = the even one.</li>
               <li>Lights and switches the demo turns on show on the 3D airplane only (the real unit has no lamps). Whether TGL1-4 spring back is not confirmed; up = on, down = off works either way.</li>
               <li>Reports that can't be real (both ends of a switch at once) and button changes shorter than 20 ms are ignored and logged; <b>Copy raw log</b> has every report in hex.</li>
               <li>As a game controller (Gamepad API) the browser shows only 32 buttons, so SLD and MODE (33-36) don't show.</li>

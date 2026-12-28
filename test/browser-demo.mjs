@@ -56,7 +56,7 @@ async function layoutCheck(label) {
 // canvas point (logical) -> page point
 async function canvasPoint(id, x, y) {
   const b = await page.locator('#' + id).boundingBox();
-  const [W, H] = id === 'stickPic' ? [400, 400] : [500, 480];
+  const [W, H] = id === 'stickPic' ? [400, 400] : [444, 480];
   return [b.x + (x * b.width) / W, b.y + (y * b.height) / H];
 }
 async function gripSpot(gx, gy) {
