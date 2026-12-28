@@ -82,7 +82,7 @@ test('stick events: axes by name, buttons by number with their bits, hat', async
   assert.equal(p.state.named.twist, 1);
   assert.deepEqual(got.find((g) => g[0] === 'button')[1], { number: 17, pressed: true, label: '', bits: 'byte 8 bit 0', part: undefined });
   assert.equal(got.at(-1)[1].direction, 'down-left');
-  assert.equal(p.buttonName(17), 'button 17 (mode 3)');
+  assert.equal(p.buttonName(17), 'button 17', 'not placed yet: no guessed name');
   assert.equal(p.hint(17), 'not confirmed');
   p.setLabel(17, 'my mode');
   assert.equal(p.buttonName(17), 'button 17 (my mode)', 'your label wins');

@@ -56,7 +56,31 @@
         <label title="An axis only counts as moved (log, events) when it moves at least this share of its range. Real sticks jitter on their own">Moved = <select id="threshold"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option><option value="5">5%</option></select></label>
         <button type="button" id="calibrateThrottle" title="Both levers forward and back, the two dials, the thumb stick, RTY3 and RTY4; each step moves on by itself">Calibrate throttle</button>
         <span title="On a real throttle dials F and G stay where they are turned, so they read 0-100% (unticked). Tick one if yours springs back to a resting point: it then reads as an offset from rest (centered, +40% clockwise). Calibrate throttle also checks">springs back: <label><input type="checkbox" id="springF"> F</label> <label><input type="checkbox" id="springG"> G</label></span>
-        <label title="Software only: both levers move together (the left lever drives both). The throttle's own lever lock, at the bottom between the levers, is not read by the computer, so this box is its stand-in."><input type="checkbox" id="linkLevers"> link levers</label>
+        <label title="Software only: both levers move together (the left lever drives both). The throttle's own lever lock, at the lower left of the left lever, is not read by the computer, so this box is its stand-in."><input type="checkbox" id="linkLevers"> link levers</label>
+        <details id="legend" class="legend">
+          <summary>Legend</summary>
+          <div class="legendBox">
+            <p><b>Throttle</b> (seen from the pilot's seat)</p>
+            <ul>
+              <li>Yellow = pressed, on, or turned. Each lever's yellow notch points at its printed mark; the readouts below show the mark and the power (100% at mark 100, then "+ extra"). The orange lines are the extra zone past 100 (meaning not confirmed).</li>
+              <li>F, RTY3 and RTY4: the drawing turns clockwise as you turn them clockwise. G is mounted upside down, so its drawing turns the other way, as it looks from the seat. A dial's cap lights while you press it (F = button 2, G = button 3).</li>
+              <li>Dashed = behind: trigger I (behind the right lever) and rocker K1 (back of the left lever).</li>
+              <li>The silver wheel on the left lever rolls up (30) or down (31): its stripes scroll that way.</li>
+              <li>The small lever at the lower left of the left lever is the lever lock. The computer can't read it; "link levers" does the same in software.</li>
+              <li>MODE (M1, M2, S1; the third label is read as S1), then the rockers SW1/2, SW3/4, SW5/6: up = the odd number, down = the even one.</li>
+              <li>Green dots = a light or switch the demo has turned on (see Controls). Whether TGL1-4 spring back is not confirmed; up = on, down = off works either way.</li>
+              <li>As a game controller (Gamepad API) the browser shows only 32 buttons, so SLD and MODE (33-36) don't show.</li>
+            </ul>
+            <p><b>Controls</b> (what the buttons do in this demo; see "Making buttons do things" in the README)</p>
+            <table class="ctable"><tbody id="controlsTable"></tbody></table>
+            <p><b>Stick</b></p>
+            <ul>
+              <li>Witch hat (H1): the pointy hat, 7-10. The thumb stick presses in as 4. Seen but not placed yet: 15, 16, 17 (log and chips only).</li>
+              <li>Not yet confirmed: which way is up on hats H1 and H2 (11-14) (drawn up, right, down, left).</li>
+              <li>Pinky switch (6): the long lower lever, pulled by the ring finger and pinky together. D (5) sits right behind it.</li>
+            </ul>
+          </div>
+        </details>
         <span id="partList" class="partList"></span>
       </div>
     </section>
@@ -70,6 +94,8 @@
       <span id="planeStatus" class="status"></span>
       <label>View <select id="camera"><option value="rear">from behind</option><option value="front">front left</option></select></label>
       <label title="Surfaces swing further so they are easier to see (not realistic)"><input type="checkbox" id="teaching"> teaching aids</label>
+      <label title="The trigger is radio push-to-talk. Ticked: it only works while the pinky switch (6) is held, like a safety"><input type="checkbox" id="requireArm" checked> require pinky to arm</label>
+      <span id="radio" class="radio" aria-live="polite"></span>
     </div>
     <div class="dock">
       <div class="tabs" role="tablist">
@@ -87,7 +113,7 @@
         <pre id="says" class="says"></pre>
       </div>
       <div id="buttonsTab" class="tabpanel" hidden>
-        <p class="hint">Button names come from real units. Still open: the stick's hat direction order, its button 4 and 15-17. Type a name to label any button your way (kept in this browser).</p>
+        <p class="hint">Button names come from real units. Still open: the stick's hat direction order and its buttons 15-17. Type a name to label any button your way (kept in this browser).</p>
         <div class="tablewrap"><table class="btable"><thead><tr><th>Part</th><th>#</th><th>Where in the report</th><th>Your name</th><th>Known as</th></tr></thead><tbody id="buttonRows"></tbody></table></div>
       </div>
       <div id="aboutTab" class="tabpanel" hidden>

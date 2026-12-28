@@ -17,7 +17,7 @@ to either part.
 
 **Live demo:** https://lewismoten.github.io/avioweave-hotas/ (Chrome or Edge; works without the hardware too)
 
-> Status: 0.1.1, early. Both parts are supported. The report layouts were read from the real units' own HID
+> Status: 0.1.2, early. Both parts are supported. The report layouts were read from the real units' own HID
 > descriptions; the throttle's controls and the stick's main controls were checked on real units (see "Seen on a
 > real throttle" and "Seen on a real stick"). Still open: see "Not confirmed yet". Only macOS + Chrome has been tried.
 
@@ -53,20 +53,23 @@ airplane is one example.
 | POV hat | an 8-way "little joystick" for the thumb, often looks around | `hat`: `'up'`, `'up-right'`, ... `'up-left'`, `'center'` |
 | Buttons 1-17 | free for anything | button numbers with names (`STICK_BUTTONS`); rename them yourself (see "Label buttons") |
 
-Where the stick's controls are, on the grip face toward the pilot (seen on a real stick):
+Where the stick's controls are, seen on a real stick from the pilot's seat:
 
-| Place | Control | Button |
+| Place | Control | Button / axis |
 | --- | --- | --- |
-| top right of the grip face | hat H1: concentric rings, sloping outward | 7-10 (up, right, down, left: direction order not confirmed yet) |
-| right of H1 | silver button A | 2 |
-| lower left of A | POV hat: silver, a smooth well | the 8-way hat (report bits 44-47) |
-| below H1 | hat H2: a ringed well, up / down / left / right only (flat corners) | 11-14 (up, right, down, left: direction order not confirmed yet) |
-| right side of the grip, by the index finger | silver button B | 3 |
+| grip face, upper | Witch hat (H1): a pointy hat with concentric rings, sloping outward | 7-10 (up, right, down, left: direction order not confirmed yet) |
+| grip face, below H1 | hat H2: a ringed well, up / down / left / right only (flat corners) | 11-14 (direction order not confirmed yet) |
+| left of H1 / H2, halfway between them | POV hat: silver, a smooth well | the 8-way hat (report bits 44-47) |
+| top, upper right of the hats | silver button A | 2 |
+| right side face, level with and right of H1 (index finger) | silver button B | 3 |
 | front of the grip | index-finger trigger | 1 |
-| low on the grip | pinky button D | 5 |
-| bottom of the grip | pinky trigger (the lower lever) | 6 |
-| not confirmed | the small thumb stick, and whether pressing it is button 4 | Rx / Ry, 4? |
-| not confirmed | buttons 15-17 (an earlier guess: a mode indication) | 15-17 |
+| front, below the trigger | Pinky switch: a long lever pulled by the ring finger and pinky together | 6 |
+| right behind the pinky switch | button D | 5 |
+| out of the side of the stalk, below the hats | small thumb stick | Rx / Ry (probably); pressed in = button 4 |
+| not placed yet | buttons 15-17 | not drawn; they show in the log and the button chips |
+
+This stick's pinky switch is single-stage (pulled slowly all the way, it only ever sends 6). If another unit's has a
+second stage, its row in the picture's table (`GRIP_SPOTS` in `demo/stick-picture.js`) can say `stages: [6, n]`.
 
 ## The throttle, control by control
 
@@ -76,28 +79,25 @@ toward the pilot.
 | Place | Control | Button / axis |
 | --- | --- | --- |
 | left lever | the lever | raw X: forward is a SMALL number (about 14; rests at 11 after springing back), back is 1023 |
-| left lever, left-side corner (diamond knurl on the facing side) | silver knob | forward 30, back 31 |
+| left lever, left-side corner | silver wheel, knurled, rolling up / down (toward or away from the pilot) | up 30, down 31 |
 | left lever, back of the handle | rocker K1 | up 28, down 29 |
-| between the levers, at the bottom | lever lock (holds the levers together or apart) | not reported over USB; `linkLevers` is the software stand-in |
+| left lever, lower left | lever lock (holds the levers together or apart) | not reported over USB; `linkLevers` is the software stand-in |
 | right lever | the lever | raw Y: about 7 forward (rests at 6-7), 1023 back |
-| right lever, very top | dial F (slanted, grooved wheel) | raw Z, clockwise = 255; pressing it = button 2 |
-| right lever, below F, upside down, hanging over H3 | dial G (slanted, grooved wheel) | raw Rz, clockwise (as the pilot sees it) = 255; pressing it = button 3 |
-| right lever, above E | slide switch, labeled "SLD" (as best read: the print is hard to read) | ONE latching bit: button 33 held = right, released = left |
-| right lever, above the thumb stick | E (a parallelogram button) | 1 |
-| right lever, right of E | hat H3 (silver, round) | up 20, push (forward) 21, down 22, pull (back) 23 |
-| right lever, below H3 | hat H4 (silver, round) | up 24, push 25, down 26, pull 27 |
+| right lever, top left, behind the lever | trigger I | 4 |
+| right lever, top right | trigger H | 5 |
+| right lever, right side, upper | dial F (slanted, grooved wheel) | raw Z, clockwise = 255; pressing it = button 2 |
+| right lever, right side, directly below F | dial G (slanted, grooved wheel, mounted upside down, hanging over H3 and H4) | raw Rz, clockwise = 255; pressing it = button 3. Its drawing turns opposite to F for the same change, as it looks from the seat |
+| right lever, left of F / G, halfway between them | slide switch, labeled "SLD" (as best read: the print is hard to read) | ONE latching bit: button 33 held = right, released = left |
+| right lever, below SLD, left | E (a parallelogram button) | 1 |
 | right lever, below E | thumb stick | raw Rx: pushed forward = 255, pulled back = 0; raw Ry: up = 0, down = 255; rests at 127 / 127; pressed straight down = button 32 |
-| right lever (exact place not described) | triggers I and H | 4 and 5 |
+| right lever, under G | hat H3 (silver, round), then hat H4 below it | H3: up 20, push (forward) 21, down 22, pull (back) 23; H4: 24-27 |
 | base, right side, 1st (right) | toggle TGL4 | up 18, down 19 |
 | base, right side, 2nd (left) | toggle TGL3 | up 16, down 17 |
 | base, right side, 3rd (right) | toggle TGL2 | up 14, down 15 |
 | base, right side, 4th (left) | toggle TGL1 | up 12, down 13 |
 | base, right side, 5th (right) | dial RTY3 | raw Dial, clockwise = 255 |
 | base, right side, 6th (left) | dial RTY4 | raw Slider, clockwise = 255 |
-| base, right side, 7th (right) | rocker SW1 / SW2 | up = SW1 (6), down = SW2 (7) |
-| base, right side, 8th (left) | rocker SW3 / SW4 | up = SW3 (8), down = SW4 (9) |
-| base, right side, 9th (right) | rocker SW5 / SW6 | up = SW5 (10), down = SW6 (11) |
-| base, bottom left | MODE knob, 3 positions | M1 = 34, M2 = 35, S1 = 36 (exactly one held) |
+| base, bottom row, left to right | MODE knob (3 positions), then rockers SW1/2, SW3/4, SW5/6, level with it | MODE: M1 = 34, M2 = 35, S1 = 36 (exactly one held); rockers: up = SW1 / SW3 / SW5 (6, 8, 10), down = SW2 / SW4 / SW6 (7, 9, 11) |
 
 The third MODE position is labeled "S1", as read from the first control map; a later note called it "M3". Not
 confirmed which is printed.
@@ -112,7 +112,8 @@ What the library reports for the throttle:
 - `named.power`: the engine power, the average of the two levers' `power` (the left lever alone with `linkLevers` on).
 - `named.dialF`, `dialG`, `rty3`, `rty4`: 0 (counter-clockwise) to 1 (clockwise). Dials F and G stay where they are
   turned (seen on a real throttle). Their presses are separate: `state.dials.F.pressed` / `.G.pressed`, with the turn
-  reading in `state.dials.F.text` ("F: 51% (turned clockwise)"). For a dial that springs back, `setDial('Z', {
+  reading in `state.dials.F.text` (text such as "F: 51% (turned clockwise)", for reports and logs; the picture
+  itself shows only the rotation). For a dial that springs back, `setDial('Z', {
   springs: true })` reads it as an offset from where it rests ("F: centered", "F: +40% clockwise").
 - `named.thumbPush`, `thumbY`: -1 to +1.
 - `throttleControls(buttons)` (also `state.controls`): `mode`, `slide`, `hats` (H3 / H4: `'up'`, `'push'`,
@@ -146,13 +147,15 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 | What | Seen |
 | --- | --- |
 | Description | two interfaces. The joystick interface: input report id 0, 13 bytes (layout below), Pointer collection repeating the fields, no hat, no padding. A separate vendor-defined interface (page 0xFF00): input report 255 (63 bytes), feature reports 1, 9 and 11 (63 bytes) and 8 (16 bytes), no controls: probably lights and settings. This library never picks, opens, reads or writes it. |
-| Switches, toggles, rockers | SW1-SW6 (three rockers), TGL1-TGL4, K1, the silver knob, E, I, H, the SLD slide switch: all show correctly in the demo |
+| Switches, toggles, rockers | SW1-SW6 (three rockers), TGL1-TGL4, K1, the silver wheel, E, I, H, the SLD slide switch: all show correctly in the demo |
 | Mode knob | M1 / M2 / S1 show correctly |
 | Dials | F, G, RTY3 and RTY4 show correctly; F and G stay where they are turned; their presses (2, 3) log correctly |
 | Thumb stick | Rx / Ry and its press (32) show correctly |
 | Hats | H3 and H4 show correctly |
+| Positions | dial F above G on the right side of the right lever; G hangs over H3 and H4; SLD left of F / G, halfway between them; trigger I at the top left, behind the lever; trigger H at the top right; the SW rockers in one row level with MODE (MODE, SW1/2, SW3/4, SW5/6, left to right), not staggered; the lever lock at the lower left of the left lever; the silver wheel rolls up / down |
+| Dial G direction | mounted upside down: turned the way the pilot turns it, it moves opposite to F, so the picture turns it the other way |
 | Lever ends | raw 1023 fully back; about 14 / 7 forward (0 held hard), springing back to 11 / 6-7 |
-| Printed scale | printed marks measured by eye; ± a few marks (see "The printed scale"). Not confirmed against this release's readout yet |
+| Printed scale | printed marks measured by eye; ± a few marks (see "The printed scale"). Not confirmed against the demo's readout yet |
 
 ### Seen on a real stick
 
@@ -160,14 +163,16 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 | --- | --- |
 | Description | one interface, Generic Desktop / Joystick; input report id 0, 11 bytes (layout below); the Physical "Pointer" collection repeats the same fields; no output or feature report |
 | Reports | the 16-bit X / Y (and the 12-bit twist) jitter on their own, so reports stream in even when nobody touches the stick (see "Jitter") |
-| Controls | trigger 1, A 2, B 3, D 5, pinky trigger 6, hats H1 (7-10) and H2 (11-14), the POV hat: their places are in the stick's table above |
+| Controls | trigger 1, A 2, B 3, thumb stick press 4, D 5, Pinky switch (6, single-stage), Witch hat (H1, 7-10), hat H2 (11-14), the POV hat |
+| Positions | POV left of H1 / H2, halfway between them; A at the upper right of the hats, on top; B on the right side face, level with H1; the pinky switch (6) is a long lever below the trigger, pulled by the ring finger and pinky; D right behind it; the thumb stick comes out of the stalk below the hats |
 
 ### Not confirmed yet
 
 - **The stick's hat directions:** which of 7-10 (H1) and 11-14 (H2) is up, right, down or left. The library assumes
   that order. Use **Label buttons** in the demo to fix the names, and send a **Copy report**.
-- **The stick's button 4 and buttons 15-17** (names kept from an earlier guess and marked "not confirmed").
-- **The stick's thumb stick:** where it sits, whether it is Rx / Ry, and whether it has a press.
+- **The stick's buttons 15-17:** seen in the report but not placed (not drawn; they show in the log as
+  "button 15" and in the button chips).
+- **The stick's thumb stick axes:** whether they are Rx / Ry (its press is button 4).
 - **The throttle's printed scale** against this release (and per lever), and the meaning of its extra zone.
 - **The Gamepad API path** for both parts: which `axes[]` hold which axis. Chrome shows at most 32 buttons, so the
   throttle's slide switch and mode knob (33-36) are missing there.
@@ -252,11 +257,54 @@ the only controls, and a hint appears after 10 seconds with no real movement.
 
 ### Label buttons
 
-Some stick names are still guesses (the hat directions, 4 and 15-17), so you can rename any button: in the demo press
+Some stick names are still guesses (the hat directions, 15-17), so you can rename any button: in the demo press
 **Label buttons**, press a button on the device, type what it is, **Save**. Your names are kept in this browser, win
 over the library's names, show on the chips and in the log, and are listed in **Copy report**. The **Buttons** tab
 lists every button of both parts with where it sits in the report, your name, and what it is known as (with what is
 still not confirmed).
+
+### Making buttons do things
+
+The library only reports what the device does; your page decides what each control means. Most buttons on a stick
+or throttle are **momentary**: they say "pressed" only while you hold them. To use one as a light switch, count the
+presses instead (press = on, press again = off): that is a **toggle**, or **latch**. The library has three small
+helpers for that, and they debounce (ignore the few milliseconds of chatter a real contact can make):
+
+```js
+import { Hotas, latch, createToggle, createSwitchPair } from './src/index.js';
+
+const hotas = new Hotas();
+hotas.addEventListener('connect', ({ detail: { part } }) => {
+  if (part.part !== 'throttle') return;
+  // SW1 (button 6): each press turns the nav lights on, then off
+  latch(part, 6, { onChange: (on) => console.log('nav lights', on ? 'on' : 'off') });
+  // TGL1 (12 up, 13 down): up = on, down = off, whether the switch springs back or stays
+  const bus1 = createSwitchPair();
+  part.addEventListener('input', () => {
+    const b = part.state.buttons;
+    if (bus1.update(b.has(12), b.has(13), performance.now())) console.log('avionics bus 1', bus1.on ? 'on' : 'off');
+  });
+});
+```
+
+`createToggle()` is the plain version: call `t.update(pressed, now)` with each report; it returns true when `t.on`
+flips (only on the press edge: holding the button flips it once).
+
+The demo's bindings are one table, `BINDINGS` in `demo/bindings.js`; its Legend lists them under **Controls**:
+
+| Control | In the demo |
+| --- | --- |
+| POV hat | look around: hold to keep swinging the 3D view; let go and it eases back to straight ahead |
+| thumb stick press (4) | view straight ahead at once |
+| Pinky switch (6), held | arms the trigger (with **require pinky to arm** ticked, the default), like a safety |
+| trigger (1) | radio push-to-talk: **TX** under the 3D view while held, if armed; otherwise **safe**, and nothing happens |
+| H2 up / down / left / right | elevator trim nose down / up, rudder trim left / right, while held (shown under the 3D view) |
+| SW1-SW6 (6-11), each press | nav lights, beacon, strobes, taxi light, landing light, cabin lights on / off |
+| TGL1-TGL4, up / down | avionics bus 1, bus 2, pitot heat (shows only with teaching aids), wing de-ice boots on / off |
+| Witch hat (H1) | left free |
+
+Each light or switch shows on the 3D airplane (through the AvioWeave Hangar model's state) and as a small lamp dot
+next to its switch on the throttle picture. The trigger is "push-to-talk" on purpose: the AvioWeave demos are civil.
 
 ### Gamepad API fallback
 
@@ -276,8 +324,10 @@ python3 -m http.server 8000     # then open http://localhost:8000/
 The page fits one screen on a laptop (no page scrolling at 1440x760 or 1280x700; on a phone the pictures stack). On
 the left: the **throttle** and the **stick**, drawn live and laid out like the real units (see the two "control by
 control" tables). The throttle picture shows the printed scale between the levers (0-100, then the extra zone) with
-each lever's notch beside its mark, each lever's mark and power below, the dials turning clockwise as on the device
-(F and G with a readout beside them and "F pressed" while pressed), and the lever lock, which the computer can't read.
+each lever's notch beside its mark, each lever's mark and power below, and the dials turning as they look from the
+seat (G, mounted upside down, turns opposite to F). The pictures are kept plain: short labels, with state shown by
+highlight or rotation. The **Legend** (next to the tools) explains the rest: dashed = behind (trigger I, K1), the
+rolling silver wheel, the lever lock (the computer can't read it), and what is not placed or confirmed yet.
 Without hardware they are **pretend devices**: drag a lever grip up (forward), drag the stick to tilt it, the twist
 dial to twist it, the dials (drag right = clockwise) and thumb sticks; click buttons, hats, toggles, rockers, the slide
 switch and the mode knob. The pretend devices are mock HID devices carrying the real units' descriptions, so
@@ -310,17 +360,21 @@ makes the first Connect hand over the yoke (the wrong-device message), `?flat=1`
    to printed mark 50, then 100, then each extra line: the readout's mark should match the printed mark within a few,
    and power read 100% at mark 100, then "100% + extra (1st line)" / "(2nd line)". Repeat with the other lever. Tick
    **link levers** and move only the left lever.
-5. Turn dials F, G, RTY3 and RTY4: the picture turns the same way. Press F and G: "F pressed" / "G pressed" appear
-   while the turn reading stays put.
-6. Click **Label buttons** and fix the stick's hat names if the directions differ (and name 4 and 15-17 if you find
-   them).
-7. Click **Calibrate stick** and follow the 11 steps, then **Calibrate throttle** (18 steps). Each moves on by itself.
-8. Click **Copy report** and paste it into a message (it carries both descriptions, the last reports, your labels and
+5. Turn dials F, G, RTY3 and RTY4: each drawing should turn the way it looks from your seat. Press F and G: the cap
+   lights while the pointer stays put. Roll the silver wheel on the left lever up and down: its stripes scroll that way.
+6. Stick: click **Label buttons** and fix the hat names if the directions differ; press anything that logs
+   "button 15", "16" or "17" and note where it is.
+7. Make the buttons do things (see "Making buttons do things"): hold the POV hat (the view swings; let go and it eases
+   back), press the thumb stick in (straight ahead at once), squeeze the trigger alone ("safe") and with the pinky
+   switch held ("TX"), hold H2 (trim shows under the 3D view), press SW1-SW6 and flip TGL1-TGL4 (the airplane's lights
+   change and a green dot shows beside each switch that is on).
+8. Click **Calibrate stick** and follow the 11 steps, then **Calibrate throttle** (18 steps). Each moves on by itself.
+9. Click **Copy report** and paste it into a message (it carries both descriptions, the last reports, your labels and
    the log).
-9. Reload: both parts should come back without a click. Click **Forget all**, reload, click **Use as game
-   controller** and move the stick: a "(game controller)" stick should appear and fly the airplane. Move a throttle
-   lever too. Click **Copy report** again.
-10. Optional: on Windows or Linux, repeat steps 1-5.
+10. Reload: both parts should come back without a click. Click **Forget all**, reload, click **Use as game
+    controller** and move the stick: a "(game controller)" stick should appear and fly the airplane. Move a throttle
+     lever too. Click **Copy report** again.
+11. Optional: on Windows or Linux, repeat steps 1-5.
 
 ## The reports, byte by byte
 
@@ -371,10 +425,11 @@ would show it.
 | `src/throttle-controls.js` | the throttle's buttons -> mode knob, slide switch, hats, toggles ...; dial readings |
 | `src/lever-scale.js` | raw lever count -> the throttle's printed scale (mark, power, extra zone) |
 | `src/calibration.js` | the auto-advancing calibration steps |
+| `src/toggle.js` | `createToggle`, `createSwitchPair`, `latch`: momentary buttons as on / off switches, debounced |
 | `src/gamepad.js` | Gamepad API helpers |
 | `src/report-text.js` | the Copy report text |
 | `src/mock.js` | pretend devices for tests and the demo |
-| `demo/` | the demo page: `main.js`, `stick-picture.js`, `throttle-picture.js`, `raw-view.js`, `labels.js`, `airplane.js`, `scene3d.js`, `style.css`, `vendor/` |
+| `demo/` | the demo page: `main.js`, `stick-picture.js`, `throttle-picture.js`, `bindings.js` (what the buttons do), `raw-view.js`, `labels.js`, `airplane.js`, `scene3d.js`, `style.css`, `vendor/` |
 | `scripts/sync-hangar.mjs` | copies the installed AvioWeave Hangar into `demo/vendor/avioweave-hangar/` |
 
 ## Tests
@@ -389,9 +444,11 @@ The unit tests cover both layouts (including a hand-made 13-byte throttle report
 stream stays quiet, a slow drift still registers), both calibrations, the throttle's printed scale (each measured
 point), dials and their presses, mode knob, slide switch and hats, both pictures' hit areas (each control's area hits
 its own button, no two areas overlap, the rockers' halves, the dials turn clockwise, the hats light the right element,
-each lever's notch sits beside its mark), the shared-origin device rules, the Gamepad fallback, Copy report and the
+each lever's notch sits beside its mark, the stick's confirmed layout, two-stage levers), the toggle helpers (edges
+and debounce), the demo's bindings (look around, arming, latched lights, trim), the shared-origin device rules, the Gamepad fallback, Copy report and the
 read-only rule. The browser test drives the demo page: pictures, 3D surfaces and propeller, raw bytes and changed
-bits, the printed scale (canvas pixels), labels, calibration, wrong devices, and the layout at 1440x760, 1280x700 and
+bits, the printed scale (canvas pixels), the rolling wheel, the Legend, the bindings (the camera swings, the trigger
+needs the pinky switch, switches light the 3D airplane and a lamp dot), labels, calibration, wrong devices, and the layout at 1440x760, 1280x700 and
 phone width.
 
 The 3D airplane comes from the AvioWeave Hangar (a dev dependency, pinned to a tag). To update it: change the tag in
@@ -407,7 +464,7 @@ no code was copied from anywhere, and we did not and will not reverse engineer t
   the printed scale (by eye), the jitter. These are the only sources treated as fact.
 - **USB-IF, "Device Class Definition for HID 1.11" and "HID Usage Tables"**: how descriptors, usages, hats and bit
   packing work.
-- **Hints only, not confirmed** (the names kept for the stick's button 4 and 15-17, and that Rx / Ry is the thumb
+- **Hints only, not confirmed** (the names kept for the stick's buttons 15-17, and that Rx / Ry is the thumb
   stick):
   - the maker's user manual (stick overview and controller test screen): https://www.logitech.com/assets/65324/2/x56-hotas.pdf
   - a retailer's default button chart: https://www.sportys.com/media/pdf/buttonconfig.pdf

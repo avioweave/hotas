@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAirplane, fromHotas, step, sceneState, partItems, IDLE_RPM, FULL_RPM } from '../demo/airplane.js';
-import { hitStick, gripPoint, spotAt, hitRadius, hat4Lit, povLit, GRIP_SPOTS, BASE_SPOTS } from '../demo/stick-picture.js';
+import { hitStick, gripPoint, spotAt, spotLine, hitRadius, hat4Lit, povLit, stageLit, GRIP_SPOTS, BASE_SPOTS } from '../demo/stick-picture.js';
 import { STICK_BUTTON_BY_NUMBER, STICK_HATS } from '../src/index.js';
-import { hitThrottle, throttleSpots, hitBoxes, leverFromDrag, dialAngle, leverNotchY, scaleY, SCALE_TICKS } from '../demo/throttle-picture.js';
+import { hitThrottle, throttleSpots, hitBoxes, leverFromDrag, dialAngle, knobRoll, leverNotchY, scaleY, SCALE_TICKS } from '../demo/throttle-picture.js';
 import { leverScale } from '../src/index.js';
 
 test('stick X = ailerons, Y = elevator, twist = rudder, throttle = engine', () => {
@@ -31,16 +31,20 @@ test('the engine speeds up smoothly, not in one jump', () => {
 const STICK_STATES = [{ roll: 0, pitch: 0 }, { roll: 1, pitch: -1 }, { roll: -0.6, pitch: 0.7 }, { roll: -1, pitch: 1 }];
 
 test('stick picture: each named control is hit as its own button, also when the grip leans', () => {
-  const want = { trigger: 1, A: 2, B: 3, D: 5, 'pinky trigger': 6 };
+  const want = { trigger: 1, A: 2, B: 3, D: 5, 'pinky switch': 6 };
   for (const v of STICK_STATES) {
     for (const [id, n] of Object.entries(want)) {
-      const s = GRIP_SPOTS.find((x) => x.id === id), p = spotAt(v, s);
-      assert.deepEqual(hitStick(p.x, p.y, v), { kind: 'button', n }, `${id} = button ${n}`);
-      assert.match(STICK_BUTTON_BY_NUMBER[n].label, new RegExp(id === 'pinky trigger' ? 'pinky trigger' : id === 'trigger' ? '^trigger' : `^${id} `), `${id}'s map name`);
+      const s = GRIP_SPOTS.find((x) => x.id === id);
+      for (const [gx, gy] of s.len ? [[s.x, s.y - s.len / 2], [s.x, s.y], [s.x, s.y + s.len / 2]] : [[s.x, s.y]]) {
+        const p = gripPoint(v, gx, gy);
+        assert.deepEqual(hitStick(p.x, p.y, v), { kind: 'button', n }, `${id} = button ${n}`);
+      }
     }
+    assert.equal(STICK_BUTTON_BY_NUMBER[6].label, 'Pinky switch');
+    assert.equal(STICK_BUTTON_BY_NUMBER[5].label, 'D');
     for (const s of BASE_SPOTS) assert.deepEqual(hitStick(s.x, s.y, v), { kind: 'button', n: s.n });
     const thumb = GRIP_SPOTS.find((x) => x.kind === 'thumb'), tp = spotAt(v, thumb);
-    assert.equal(hitStick(tp.x, tp.y, v).kind, 'thumb');
+    assert.deepEqual(hitStick(tp.x, tp.y, v), { kind: 'thumb', n: 4 }, 'the thumb stick presses in as button 4');
     const pov = GRIP_SPOTS.find((x) => x.id === 'POV'), c = spotAt(v, pov);
     assert.deepEqual(hitStick(c.x, c.y, v), { kind: 'hat', direction: 'center' });
     for (const [hat, dirs] of Object.entries(STICK_HATS)) {
@@ -54,37 +58,50 @@ test('stick picture: each named control is hit as its own button, also when the 
   }
   const pov = GRIP_SPOTS.find((x) => x.id === 'POV'), up = gripPoint({}, pov.x, pov.y + 9);
   assert.deepEqual(hitStick(up.x, up.y, {}), { kind: 'hat', direction: 'up' });
+  const drawn = new Set([...GRIP_SPOTS, ...BASE_SPOTS].flatMap((x) => x.stages || (x.first ? [x.first, x.first + 1, x.first + 2, x.first + 3] : x.n ? [x.n] : [])));
+  for (const n of [15, 16, 17]) assert.ok(!drawn.has(n), `button ${n} (not placed yet) is not drawn`);
+  assert.equal(GRIP_SPOTS.find((x) => x.kind === 'thumb').n, 4, 'the thumb stick press is button 4');
 });
 
-test('stick picture: no two hit areas overlap', () => {
+test('stick picture: a control can list stages; a two-stage lever lights stage 1, then stage 2', () => {
+  const six = GRIP_SPOTS.find((x) => x.id === 'pinky switch');
+  assert.equal(six.stages, undefined, 'this stick\'s pinky switch is single-stage');
+  assert.equal(stageLit(six, new Set([6])), 1);
+  assert.equal(stageLit(six, new Set([4])), 0, 'single stage: button 4 is the thumb stick, not a second stage');
+  const twoStage = { ...six, stages: [6, 4] };                    // what a confirmed second stage would look like
+  assert.equal(stageLit(twoStage, new Set()), 0);
+  assert.equal(stageLit(twoStage, new Set([6])), 1);
+  assert.equal(stageLit(twoStage, new Set([6, 4])), 2);
+});
+
+test('stick picture: no two hit areas overlap (the long pinky switch included)', () => {
+  const segDist = (a, b, c, d) => Math.min(...[[a, c, d], [b, c, d], [c, a, b], [d, a, b]].map(([p, q, r]) => {
+    const dx = r.x - q.x, dy = r.y - q.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p.x - q.x) * dx + (p.y - q.y) * dy) / l)) : 0;
+    return Math.hypot(p.x - (q.x + t * dx), p.y - (q.y + t * dy));
+  }));
   for (const v of STICK_STATES) {
     const spots = [...GRIP_SPOTS, ...BASE_SPOTS];
     for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
-      const a = spotAt(v, spots[i]), b = spotAt(v, spots[j]);
-      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > hitRadius(spots[i]) + hitRadius(spots[j]), `${spots[i].id} overlaps ${spots[j].id}`);
+      const [a, b] = spotLine(v, spots[i]), [c, d] = spotLine(v, spots[j]);
+      assert.ok(segDist(a, b, c, d) > hitRadius(spots[i]) + hitRadius(spots[j]), `${spots[i].id} overlaps ${spots[j].id}`);
     }
   }
 });
 
-test('stick picture: the confirmed layout (H1 top right, A right of H1, POV lower left of A, H2 below H1)', () => {
+test('stick picture: the confirmed layout', () => {
   const at = (id) => GRIP_SPOTS.find((x) => x.id === id);
-  assert.ok(at('H1').x > 0 && at('H1').y > at('H2').y, 'H1 top right, H2 below it');
-  assert.ok(at('A').x > at('H1').x, 'A to the right of H1');
-  assert.ok(at('POV').x < at('A').x && at('POV').y < at('A').y, 'POV lower left of A');
-  assert.ok(at('B').x > at('POV').x && at('B').y < at('POV').y, 'B on the right side, lower');
-  assert.ok(at('pinky trigger').y < at('D').y && at('D').y < at('trigger').y, 'trigger, then D, then the pinky trigger down the grip');
-});
-
-test('stick picture: the hats light the right element', () => {
-  const h1 = GRIP_SPOTS.find((x) => x.id === 'H1'), h2 = GRIP_SPOTS.find((x) => x.id === 'H2');
-  assert.equal(hat4Lit(h1, new Set([8])), 'right');
-  assert.equal(hat4Lit(h1, new Set([10])), 'left');
-  assert.equal(hat4Lit(h1, new Set([13])), 'center', 'an H2 button does not light H1');
-  assert.equal(hat4Lit(h2, new Set([13])), 'down');
-  assert.equal(hat4Lit(h2, new Set([11, 2])), 'up');
-  assert.equal(povLit('up-left'), 'up-left');
-  assert.equal(povLit('center'), 'center');
-  assert.equal(povLit(undefined), 'center');
+  assert.ok(Math.abs(at('H1').x - at('H2').x) < 1 && at('H1').y > at('H2').y, 'H2 below H1, one column');
+  assert.ok(at('POV').x < at('H1').x - at('H1').r, 'POV to the left of the hats');
+  assert.ok(Math.abs(at('POV').y - (at('H1').y + at('H2').y) / 2) < 1, 'POV halfway between H1 and H2');
+  assert.ok(at('A').x > at('H1').x && at('A').y > at('H1').y, 'A upper right of the hats');
+  assert.ok(at('B').side && at('B').x > at('A').x && Math.abs(at('B').y - at('H1').y) < 6, 'B on the right side face, level with H1');
+  assert.ok(at('B').y < at('A').y, 'A higher (on top), B lower on the side');
+  assert.ok(at('pinky switch').y < at('trigger').y && at('pinky switch').len > 0, 'the pinky switch (6) below the index trigger');
+  assert.ok(Math.abs(at('D').y - at('pinky switch').y) < 1 && at('D').x < at('pinky switch').x, 'D right behind the pinky switch');
+  assert.ok(at('pinky switch').x - at('pinky switch').r - (at('D').x + at('D').r) <= 3, 'D touches (is next to) the pinky switch');
+  const thumb = at('thumb');
+  assert.ok(thumb.y < at('H2').y - at('H2').r && thumb.y < 96, 'the thumb stick is below the hats, on the stalk');
+  assert.ok(thumb.stem > thumb.x, 'it comes out of the side of the stalk');
 });
 
 const LEVER_STATES = [{ left: 0, right: 0 }, { left: 1, right: 1 }, { left: 1, right: 0 }, { left: 0, right: 1 }, { left: 0.5, right: 0.3 }];
@@ -92,7 +109,7 @@ const centerOf = (b) => [b.x + b.w / 2, b.y + b.h / 2];
 
 test('throttle picture: every control has a hit area, and its middle hits that control', () => {
   const ids = hitBoxes().map((b) => b.id);
-  for (const want of ['knob', 'K1', 'F', 'G', 'SLD', 'E', 'H3', 'H4', 'thumb', 'I', 'H', 'TGL1', 'TGL2', 'TGL3', 'TGL4', 'RTY3', 'RTY4', 'SW1/SW2', 'SW3/SW4', 'SW5/SW6', 'MODE', 'MODE M1', 'MODE M2', 'MODE S1', 'lock']) {
+  for (const want of ['knob', 'K1', 'lock', 'F', 'G', 'SLD', 'E', 'H3', 'H4', 'thumb', 'I', 'H', 'TGL1', 'TGL2', 'TGL3', 'TGL4', 'RTY3', 'RTY4', 'SW1/SW2', 'SW3/SW4', 'SW5/SW6', 'MODE', 'MODE M1', 'MODE M2', 'MODE S1']) {
     assert.ok(ids.includes(want), want);
   }
   for (const v of LEVER_STATES) {
@@ -137,27 +154,54 @@ test('the three SW rockers: up half = SW1 / SW3 / SW5, down half = SW2 / SW4 / S
   assert.deepEqual(hitThrottle(tgl.x + 5, tgl.y + tgl.h - 5), { kind: 'button', n: 17, latch: true }, 'toggles stay two-way and latch');
 });
 
-test('the base layout: TGL4 to SW5/SW6 top to bottom, alternating right / left', () => {
-  const order = ['TGL4', 'TGL3', 'TGL2', 'TGL1', 'RTY3', 'RTY4', 'SW1/SW2', 'SW3/SW4', 'SW5/SW6'];
+test('the throttle layout as seen on the real unit', () => {
+  // base right side: TGL4 .. RTY4 top to bottom, alternating right / left
+  const order = ['TGL4', 'TGL3', 'TGL2', 'TGL1', 'RTY3', 'RTY4'];
   const boxes = order.map((id) => hitBoxes().find((b) => b.id === id));
   for (let i = 1; i < boxes.length; i++) assert.ok(centerOf(boxes[i])[1] > centerOf(boxes[i - 1])[1], `${order[i]} below ${order[i - 1]}`);
   boxes.forEach((b, i) => assert.equal(centerOf(b)[0] > 426, i % 2 === 0, `${order[i]} on the ${i % 2 ? 'left' : 'right'}`));
   const at = (id) => centerOf(hitBoxes().find((b) => b.id === id));
-  assert.ok(at('F')[1] < at('G')[1] && at('G')[1] < at('H3')[1] && at('H3')[1] < at('H4')[1], 'F, G over H3, H4 down the right lever');
-  assert.ok(Math.abs(at('G')[0] - at('H3')[0]) < 1, 'G hangs over H3');
-  assert.ok(at('SLD')[1] < at('E')[1] && at('E')[1] < at('thumb')[1], 'SLD above E above the thumb stick');
-  assert.ok(at('H3')[0] > at('E')[0], 'H3 to the right of E');
-  assert.ok(at('MODE')[0] < 100 && at('MODE')[1] > 340, 'MODE bottom left');
+  // the bottom row: MODE, SW1/2, SW3/4, SW5/6 left to right, level with MODE
+  const row = ['MODE', 'SW1/SW2', 'SW3/SW4', 'SW5/SW6'].map(at);
+  for (let i = 1; i < row.length; i++) { assert.ok(row[i][0] > row[i - 1][0], 'left to right'); assert.ok(Math.abs(row[i][1] - row[0][1]) < 1, 'level with MODE'); }
+  assert.ok(row[0][0] < 100 && row[0][1] > 400, 'MODE bottom left');
+  // right lever: F above G on the right, G over H3 / H4, SLD left of F / G and halfway between them
+  assert.ok(Math.abs(at('F')[0] - at('G')[0]) < 1 && at('F')[1] < at('G')[1], 'G directly below F');
+  assert.ok(at('F')[0] > at('E')[0] + 60, 'F / G on the right side of the lever');
+  assert.ok(Math.abs(at('G')[0] - at('H3')[0]) < 1 && Math.abs(at('G')[0] - at('H4')[0]) < 1 && at('G')[1] < at('H3')[1] && at('H3')[1] < at('H4')[1], 'H3 then H4 under G');
+  const G = throttleSpots().find((x) => x.id === 'G'), H3 = throttleSpots().find((x) => x.id === 'H3');
+  assert.ok(G.y + G.ry > H3.y - H3.r, 'G is drawn over the top edge of the H3 / H4 column');
+  const sld = hitBoxes().find((b) => b.id === 'SLD'), F = hitBoxes().find((b) => b.id === 'F');
+  assert.ok(sld.x + sld.w <= F.x, 'SLD left of F / G');
+  assert.ok(Math.abs(at('SLD')[1] - (throttleSpots().find((x) => x.id === 'F').y + G.y) / 2) < 1, 'SLD halfway between F and G');
+  assert.ok(at('E')[1] < at('thumb')[1], 'E above the thumb stick');
+  // triggers: I top-left (behind the lever, dashed), H top-right
+  const grip = throttleSpots().find((x) => x.lever === 'right'), I = throttleSpots().find((x) => x.id === 'I'), H = throttleSpots().find((x) => x.id === 'H');
+  assert.ok(I.behind && I.x < grip.x + 20 && I.y < grip.y + 12, 'I at the top left, behind');
+  assert.ok(!H.behind && H.x + H.w > grip.x + grip.w - 20 && H.y < grip.y + 12, 'H at the top right');
+  // left lever: the lock at its lower left; the knob on the left corner; K1 behind
+  const left = throttleSpots().find((x) => x.lever === 'left'), lock = throttleSpots().find((x) => x.id === 'lock');
+  assert.ok(lock.x < left.x + left.w / 2 && lock.y > left.y + left.h / 2 && lock.y + lock.h < left.y + left.h, 'lock at the lower left of the left lever');
+  assert.ok(throttleSpots().find((x) => x.id === 'K1').behind);
 });
 
-test('each dial turns clockwise on screen as its axis rises (G upside down too)', () => {
+test('dials: F, RTY3, RTY4 turn clockwise on screen; G (upside down) turns the other way for the same change', () => {
   for (const b of hitBoxes().filter((x) => x.kind === 'dial')) {
-    const up = b.spot.upsideDown;
-    const a0 = dialAngle(0, up), a1 = dialAngle(0.5, up), a2 = dialAngle(1, up);
-    assert.ok(a0 < a1 && a1 < a2, `${b.id}: angles rise clockwise`);
-    assert.equal(a2 - a0, 270, `${b.id}: 270 degrees of travel`);
+    const up = b.spot.upsideDown, a0 = dialAngle(0, up), a1 = dialAngle(0.5, up), a2 = dialAngle(1, up);
+    if (up) assert.ok(a0 > a1 && a1 > a2, `${b.id}: drawn angle falls as Rz rises`);
+    else assert.ok(a0 < a1 && a1 < a2, `${b.id}: drawn angle rises clockwise`);
+    assert.equal(Math.abs(a2 - a0), 270, `${b.id}: 270 degrees of travel`);
   }
-  assert.equal(dialAngle(0, true) - dialAngle(0, false), 180, 'G (upside down) has its zero mark at the bottom');
+  const dF = dialAngle(0.6, false) - dialAngle(0.4, false), dG = dialAngle(0.6, true) - dialAngle(0.4, true);
+  assert.ok(dF > 0 && dG < 0 && Math.abs(dF + dG) < 1e-9, 'same delta, opposite rotation');
+});
+
+test('the left lever wheel rolls: stripes scroll up for 30, down for 31, still otherwise', () => {
+  assert.deepEqual(knobRoll(false, false, 1234), { phase: 0, shift: 0 });
+  const up = [0, 25, 50].map((t) => knobRoll(true, false, t)), down = [0, 25, 50].map((t) => knobRoll(false, true, t));
+  assert.ok(up.every((r) => r.shift < 0) && down.every((r) => r.shift > 0), 'the wheel nudges the same way');
+  assert.ok(up[1].phase < up[0].phase && up[2].phase < up[1].phase, 'up: stripes move up (negative y) over time');
+  assert.ok(down[1].phase > down[0].phase && down[2].phase > down[1].phase, 'down: stripes move down over time');
 });
 
 test('levers: dragging a grip up is forward, within the travel (back stop 13 to forward stop 111)', () => {

@@ -63,20 +63,21 @@ export const STICK_FIELDS = [
  */
 export const STICK_AXES = { roll: 'X', pitch: 'Y', twist: 'Rz', thumbX: 'Rx', thumbY: 'Ry' };
 
-// The stick's buttons. CONFIRMED on a real stick (control by control): 1 index-finger trigger, 2 silver button A (to
-// the right of hat H1), 3 silver button B (right side of the grip, by the index finger), 5 pinky button D, 6 pinky
-// trigger (the lower lever), 7-10 hat H1 (top right of the grip face), 11-14 hat H2 (below H1). NOT confirmed: which
-// of 7-10 / 11-14 is up, right, down or left (assumed in that order), and buttons 4 and 15-17 (their names are the
-// earlier public-chart guesses). `note` says what is still open.
+// The stick's buttons. CONFIRMED on a real stick (control by control): 1 index-finger trigger, 2 silver button A (on
+// top, upper right of the hats), 3 silver button B (right side face, level with and right of H1, index finger), 5
+// button D (right behind the pinky switch), 6 the pinky switch (a lower lever pulled by the ring finger and pinky), 7-10 hat
+// witch hat H1 (pointy), 11-14 hat H2 (below H1), 4 the thumb stick pressed in; the POV hat sits left of H1 / H2;
+// the thumb stick comes out of the stalk below them. NOT confirmed: which of 7-10 / 11-14 is up, right, down or left
+// (assumed in that order), and buttons 15-17 (their names are the earlier public-chart guesses). `note` says what is still open.
 const DIR4 = ['up', 'right', 'down', 'left'];
 export const STICK_BUTTONS = [
   { number: 1, id: 'TRIGGER', label: 'trigger (index finger)', group: 'TRIGGER' },
   { number: 2, id: 'A', label: 'A (silver button)', group: 'A' },
   { number: 3, id: 'B', label: 'B (silver button, right side)', group: 'B' },
-  { number: 4, id: 'THUMB_PRESS', label: 'thumb stick pressed in', group: 'THUMB', note: 'not confirmed' },
-  { number: 5, id: 'D', label: 'D (pinky button)', group: 'D' },
-  { number: 6, id: 'PINKY_TRIGGER', label: 'pinky trigger (lower lever)', group: 'PINKY_TRIGGER' },
-  ...DIR4.map((d, k) => ({ number: 7 + k, id: `H1_${d.toUpperCase()}`, label: `hat H1 ${d}`, group: 'H1', note: 'direction order not confirmed yet' })),
+  { number: 4, id: 'THUMB_PRESS', label: 'thumb stick pressed in', group: 'THUMB' },
+  { number: 5, id: 'D', label: 'D', group: 'D' },
+  { number: 6, id: 'PINKY_SWITCH', label: 'Pinky switch', group: 'PINKY_SWITCH' },
+  ...DIR4.map((d, k) => ({ number: 7 + k, id: `H1_${d.toUpperCase()}`, label: `witch hat H1 ${d}`, group: 'H1', note: 'direction order not confirmed yet' })),
   ...DIR4.map((d, k) => ({ number: 11 + k, id: `H2_${d.toUpperCase()}`, label: `hat H2 ${d}`, group: 'H2', note: 'direction order not confirmed yet' })),
   ...[1, 2, 3].map((k) => ({ number: 14 + k, id: `MODE${k}`, label: `mode ${k}`, group: 'MODE', note: 'not confirmed' })),
 ];

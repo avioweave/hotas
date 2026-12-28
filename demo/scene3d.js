@@ -60,16 +60,27 @@ export function createView3d(canvas) {
     front: { target: new THREE.Vector3(0, 0.6, 0), dir: new THREE.Vector3(-0.66, 0.3, -0.69).normalize(), fit: 0.85 },
   };
   let view = 'rear';
+  // look: { yaw, pitch } degrees from the POV hat (demo/bindings.js). The camera swings round the airplane: yaw + =
+  // the view turns right, pitch + = it looks up (the camera drops; never below the apron).
+  const look = { yaw: 0, pitch: 0 };
+  const lookDir = (v) => {
+    const el = Math.asin(v.dir.y), az = Math.atan2(v.dir.x, v.dir.z);
+    const e = Math.max(0.03, Math.min(1.45, el - (look.pitch * Math.PI) / 180)), z = az - (look.yaw * Math.PI) / 180;
+    return new THREE.Vector3(Math.sin(z) * Math.cos(e), Math.sin(e), Math.cos(z) * Math.cos(e));
+  };
+  function place() {
+    const v = VIEWS[view];
+    const vfov = (camera.fov * Math.PI) / 180, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+    const d = Math.max(2.6 / Math.tan(vfov / 2), (plane.bounds.span / 2 + 0.4) / Math.tan(hfov / 2)) * v.fit;
+    camera.position.copy(v.target).addScaledVector(lookDir(v), d);
+    camera.lookAt(v.target);
+    camera.updateProjectionMatrix();
+  }
   function resize() {
     const w = canvas.clientWidth || 640, h = canvas.clientHeight || 400;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    const v = VIEWS[view];
-    const vfov = (camera.fov * Math.PI) / 180, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
-    const d = Math.max(2.6 / Math.tan(vfov / 2), (plane.bounds.span / 2 + 0.4) / Math.tan(hfov / 2)) * v.fit;
-    camera.position.copy(v.target).addScaledVector(v.dir, d);
-    camera.lookAt(v.target);
-    camera.updateProjectionMatrix();
+    place();
   }
   new ResizeObserver(resize).observe(canvas);
 
@@ -79,17 +90,23 @@ export function createView3d(canvas) {
     if (airplane) plane.update(sceneState(airplane), dt);
     renderer.render(scene, camera);
     const v = plane.view;
-    Object.assign(api.state, { frames: api.state.frames + 1, rpm: v.rpm, surfaceDeg: { ...v.surfaceDeg }, shownDeg: { ...(v.shownDeg || {}) }, mode: plane.mode, view });
+    Object.assign(api.state, { frames: api.state.frames + 1, rpm: v.rpm, surfaceDeg: { ...v.surfaceDeg }, shownDeg: { ...(v.shownDeg || {}) }, mode: plane.mode, view, lights: { ...v.lights }, lit: { ...v.lit }, pitotHeat: v.pitotHeat, deIce: v.deIce, trim: v.trim });
   }
   function loop() { render(); raf = requestAnimationFrame(loop); }
 
   const api = {
     plane, scene, camera, renderer, canvas,
-    state: { frames: 0, view },
+    state: { frames: 0, view, look: { yaw: 0, pitch: 0 } },
     sync(a) { airplane = a; },
     /** Teaching aids: the hangar's demo mode (control surfaces swing further). Off = realistic. */
     setTeaching(on) { plane.setMode(on ? 'demo' : 'sim'); },
     setView(v) { view = VIEWS[v] ? v : 'rear'; api.state.view = view; resize(); },
+    /** Swing the camera: { yaw, pitch } in degrees (0, 0 = the view's own direction). */
+    setLook(l) {
+      if (l.yaw === look.yaw && l.pitch === look.pitch) return;
+      look.yaw = l.yaw; look.pitch = l.pitch; place();
+      api.state.look = { ...look }; api.state.cameraAt = camera.position.toArray().map((x) => +x.toFixed(3));
+    },
     /** Draw one frame now (tests); dt = seconds to advance. */
     render(dt) { if (dt != null) last = performance.now() - dt * 1000; render(); return api.state; },
     resize,

@@ -186,9 +186,10 @@ export class HotasPart extends EventTarget {
   }
   /** The library's map entry for a button ({ label, note? }), or undefined. */
   mapEntry(number) { return (this.part === 'stick' ? STICK_BUTTON_BY_NUMBER : THROTTLE_BUTTON_BY_NUMBER)[number]; }
-  /** "button 5 (D (pinky button))": your label first, else the library's name; "button n" when neither. */
+  /** "button 1 (trigger (index finger))": your label first, else the library's name; "button 4" for a button whose name is only a guess. */
   buttonName(number) {
-    const name = this.labels[number] || this.mapEntry(number)?.label;
+    const entry = this.mapEntry(number);
+    const name = this.labels[number] || (entry?.note === 'not confirmed' ? '' : entry?.label);   // no guessed names in the log
     return name ? `button ${number} (${name})` : `button ${number}`;
   }
   /** What is still open about a button's name: 'not confirmed', 'direction order not confirmed yet', or ''. */

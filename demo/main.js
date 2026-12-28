@@ -15,6 +15,7 @@ import { createAirplane, fromHotas, step, partItems, statusText } from './airpla
 import { drawStick, hitStick, STICK_W, STICK_H } from './stick-picture.js';
 import { drawThrottle, hitThrottle, leverFromDrag, THROTTLE_W, THROTTLE_H } from './throttle-picture.js';
 import { createView3d } from './scene3d.js';
+import { createControls, BINDINGS } from './bindings.js';
 import { bytesHtml, changeLine, makeChips, updateChips } from './raw-view.js';
 import { loadLabels, saveLabels, renderButtonTable } from './labels.js';
 
@@ -33,6 +34,9 @@ const pretendBus = createMockHotas({ throttleSettings: false });
 const pretendHotas = new Hotas({ hid: pretendBus.hid, gamepads: null, stick: partOptions('stick'), throttle: partOptions('throttle') });
 const pretend = { stick: null, throttle: null };
 const plane = createAirplane();
+// what the buttons do (demo/bindings.js): look around, push-to-talk with the pinky switch as the arm, trim, lights
+const controls = createControls({ requireArm: true });
+plane.systems = controls.systems; plane.trim = controls.trim;
 const started = performance.now();
 
 // ---------------------------------------------------------------- log (newest first on screen, oldest first in the report)
@@ -64,9 +68,13 @@ function wire(p) {
   p.addEventListener('button', (e) => {
     const d = e.detail;
     log(`${nameOf(p)}: ${p.buttonName(d.number)} ${d.pressed ? 'pressed ' : 'released'} (${d.bits})`);
+    if (p === active()[p.part]) for (const line of controls.button(p.part, d.number, d.pressed, performance.now())) log(`  -> ${line}`);
     if (d.pressed && labeling) startLabel(p, d.number);
   });
-  p.addEventListener('hat', (e) => log(`${nameOf(p)}: ${e.detail.hat.toLowerCase()} ${e.detail.direction}`));
+  p.addEventListener('hat', (e) => {
+    log(`${nameOf(p)}: ${e.detail.hat.toLowerCase()} ${e.detail.direction}`);
+    if (p === active()[p.part]) controls.hat(p.part, e.detail.hat, e.detail.direction);
+  });
   p.addEventListener('axis', (e) => { if ($('logAxes').checked) log(`${nameOf(p)}: ${e.detail.name || e.detail.axis} ${e.detail.value.toFixed(3)} (raw ${e.detail.axis} ${e.detail.raw})`); });
   p.addEventListener('log', (e) => log(`${nameOf(p)}: ${e.detail.message}`));
 }
@@ -130,6 +138,9 @@ for (const [id, axis] of [['springF', 'Z'], ['springG', 'Rz']]) $(id).onchange =
 $('linkLevers').onchange = (e) => { settings.linkLevers = e.target.checked; for (const p of allParts()) if (p.part === 'throttle') p.linkLevers = settings.linkLevers; log(settings.linkLevers ? 'levers linked: the left lever drives both' : 'levers separate'); };
 $('camera').onchange = (e) => view3d?.setView(e.target.value);
 $('teaching').onchange = (e) => view3d?.setTeaching(e.target.checked);
+$('requireArm').onchange = (e) => { controls.requireArm = e.target.checked; log(`trigger: ${e.target.checked ? 'needs the pinky switch held (armed)' : 'always armed'}`); };
+// the Legend's Controls table, from the bindings table
+$('controlsTable').innerHTML = BINDINGS.map((b) => `<tr><td>${b.part}</td><td>${b.input}</td><td>${b.does}</td></tr>`).join('') + '<tr><td>stick</td><td>Witch hat (H1)</td><td>left free</td></tr>';
 $('clearLog').onclick = () => { logLines.length = 0; $('log').textContent = ''; };
 for (const t of document.querySelectorAll('.tab')) t.onclick = () => {
   for (const x of document.querySelectorAll('.tab')) x.classList.toggle('on', x === t);
@@ -216,7 +227,7 @@ function stickView(p) {
 function throttleView(p) {
   const s = p.state, values = {};
   for (const f of p.axisFields) values[f.name] = axisPosition(s.raw[f.name], p.calibration[f.name]);
-  return { left: s.named.left, right: s.named.right, power: s.named.power, values, raw: s.raw, dials: s.dials, levers: s.levers, pressed: s.buttons, controls: s.controls, labels: p.labels,
+  return { left: s.named.left, right: s.named.right, power: s.named.power, values, raw: s.raw, dials: s.dials, levers: s.levers, time: performance.now(), lamps: controls.lamps.throttle, pressed: s.buttons, controls: s.controls, labels: p.labels,
     live: s.live, linked: p.linkLevers, missing: p.missingButtons };
 }
 const point = (canvas, e, W, H) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
@@ -272,7 +283,7 @@ const endGesture = () => {
   if (!g) return;
   if (g.kind === 'grip') g.m.set({ X: 32768, Y: 32768 });         // the stick centers itself when let go
   if (g.kind === 'twist') g.m.set({ Rz: 2048 });
-  if (g.kind === 'thumb') { if (!g.moved) g.m.click(g.n); g.m.set({ Rx: 128, Ry: 128 }); }   // a click without dragging presses it in
+  if (g.kind === 'thumb') { if (!g.moved && g.n) g.m.click(g.n); g.m.set({ Rx: 128, Ry: 128 }); }   // a click without dragging presses it in
   if (g.kind === 'tthumb') { if (!g.moved) g.m.click(g.n); g.m.set({ Rx: 127, Ry: 127 }); }
   if (g.kind === 'dial' && !g.moved && g.n) g.m.click(g.n);       // a click on dial F or G presses it
   const spring = g.kind === 'dial' && g.part.dialSettings?.[g.axis];
@@ -319,6 +330,11 @@ function tick(dt, now = performance.now()) {
   const a = active();
   const s = a.stick.tick(now), t = a.throttle.tick(now);
   fromHotas(plane, s, t);
+  controls.frame(dt);
+  plane.trim = controls.trim;
+  view3d?.setLook(controls.look);
+  const radio = $('radio'); radio.textContent = controls.radio === 'TX' ? 'TX' : controls.radio === 'safe' ? 'safe' : controls.armed && controls.requireArm ? 'armed' : '';
+  radio.className = `radio ${controls.radio}${controls.armed && controls.requireArm ? ' armed' : ''}`;
   plane.throttleKnown = a.throttle !== pretend.throttle;
   step(plane, dt);
   drawStick(stickCtx, stickView(a.stick));
@@ -338,7 +354,7 @@ function frame() {
 }
 
 const demo = {
-  hotas, bus, pretendBus, pretend, plane, view3d, log: logLines, active, reportText, saysText, labels, lastReport: '', lastSays: '', version: VERSION,
+  hotas, bus, pretendBus, pretend, plane, view3d, controls, log: logLines, active, reportText, saysText, labels, lastReport: '', lastSays: '', version: VERSION,
   /** advance the pretend airplane and redraw (tests) */
   tick(dt = 0.1) { tick(dt); return plane; },
   get calibration() { return cal; },

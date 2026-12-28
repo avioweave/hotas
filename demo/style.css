@@ -85,3 +85,20 @@ canvas.spic { aspect-ratio: 1; width: min(var(--pic-h), 42%); }
   .dock { height: 260px; }
   .card h3 { white-space: normal; }
 }
+
+/* the Legend: a closed details element in the tools row; open, it floats over the page (the layout doesn't move) */
+.legend { position: relative; font-size: 12px; }
+.legend summary { cursor: pointer; color: #79c0ff; }
+.legendBox { position: absolute; z-index: 20; left: 0; bottom: 1.6em; width: min(560px, 90vw); max-height: 60vh; overflow-y: auto;
+  background: #161b22; border: 1px solid #3a4048; border-radius: 8px; padding: 6px 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+.legendBox p { margin: 4px 0 2px; }
+.legendBox ul { margin: 0 0 4px; padding-left: 16px; color: #c9d1d9; }
+
+.ctable { border-collapse: collapse; font-size: 11px; margin: 0 0 4px; }
+.ctable td { padding: 1px 6px 1px 0; vertical-align: top; color: #c9d1d9; }
+.ctable td:first-child { color: #8b949e; }
+/* push-to-talk state beside the 3D view's controls: TX (transmitting), safe (trigger pressed but not armed), armed */
+.radio { min-width: 3.2em; font-weight: bold; font-size: 12px; text-align: center; border-radius: 4px; padding: 0 4px; }
+.radio.TX { background: #d73a49; color: #fff; }
+.radio.safe { background: #3a4048; color: #ffd166; }
+.radio.armed:not(.TX):not(.safe) { color: #7ee787; }

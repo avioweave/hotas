@@ -75,6 +75,14 @@ check('a newcomer sees what a HOTAS is', (await page.textContent('.intro')).incl
 check('status names both parts', (await page.textContent('#status')) === 'Stick: pretend · Throttle: pretend');
 await layoutCheck('1440x760');
 await shot({ path: `${out}/1440-rest.png` });
+check('the Legend is closed by default and explains the picture when opened', await page.evaluate(() => !document.getElementById('legend').open));
+await page.click('#legend summary');
+check('Legend: G turns the other way, I and K1 dashed, the lock is not read, pinky switch, unconfirmed stick items', await page.evaluate(() => {
+  const t = document.querySelector('#legend .legendBox').innerText;
+  return document.getElementById('legend').open && /G is mounted upside down/.test(t) && /Dashed = behind/.test(t) && /lever lock\. The computer can't read it/.test(t) && /Pinky switch \(6\)/.test(t) && /Not yet confirmed/.test(t);
+}));
+await shot({ path: `${out}/1440-legend.png` });
+await page.click('#legend summary');
 
 // drag the grip on the picture: left and pushed forward
 const [gx, gy] = await gripSpot(0, 60);
@@ -186,6 +194,85 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
   }
   await page.evaluate(() => { const b = document.getElementById('linkLevers'); b.checked = false; b.dispatchEvent(new Event('change')); });
 }
+// the left lever's wheel rolls while 30 / 31 is held (canvas pixels change between frames), and is still otherwise
+{
+  const sample = () => page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const m = await import('./demo/throttle-picture.js'), part = window.demo.active().throttle;
+    const k = m.throttleSpots({ levers: part.state.levers }).find((x) => x.id === 'knob');
+    return Array.from(document.getElementById('throttlePic').getContext('2d').getImageData(k.x, k.y - 4, k.w, k.h + 8).data).join(',');
+  });
+  await page.evaluate(() => window.demo.pretendBus.throttle.press(30));
+  const a1 = await sample(); await page.waitForTimeout(60); const a2 = await sample();
+  await page.evaluate(() => { window.demo.pretendBus.throttle.release(30); window.demo.pretendBus.throttle.press(31); });
+  const b1 = await sample(); await page.waitForTimeout(60); const b2 = await sample();
+  await page.evaluate(() => window.demo.pretendBus.throttle.release(31));
+  const c1 = await sample(); await page.waitForTimeout(60); const c2 = await sample();
+  check('the silver wheel rolls while 30 or 31 is held, and is still when released', a1 !== a2 && b1 !== b2 && c1 === c2);
+  await page.evaluate(() => { window.demo.pretendBus.throttle.press(4); window.demo.pretendBus.throttle.press(5); });
+  check('triggers I (4) and H (5) light', await page.evaluate(() => { const t = window.demo.active().throttle.state.buttons; return t.has(4) && t.has(5); }));
+  await frame(); await page.locator('#throttlePic').screenshot({ path: `${out}/throttle-triggers.png` });
+  await page.evaluate(() => { window.demo.pretendBus.throttle.release(4); window.demo.pretendBus.throttle.release(5); });
+}
+// the controls do things (demo/bindings.js): POV looks around, the pinky switch arms the trigger, switches latch
+{
+  await page.evaluate(() => window.demo.controls.reset());   // earlier checks clicked switches
+  const st = () => page.evaluate(() => { const c = window.demo.controls; return { look: { ...c.look }, radio: c.radio, systems: { ...c.systems }, lamps: { ...c.lamps.throttle } }; });
+  const cam0 = await page.evaluate(() => window.demo.view3d.camera.position.toArray());
+  await page.evaluate(() => window.demo.pretendBus.stick.hat('right'));
+  for (let i = 0; i < 5; i++) await page.evaluate(() => window.demo.tick(0.1));
+  const held = await st(), cam1 = await page.evaluate(() => window.demo.view3d.camera.position.toArray());
+  check('POV right: the view swings right while held (camera moves)', held.look.yaw > 30 && held.look.pitch === 0 && cam0.some((x, i) => Math.abs(x - cam1[i]) > 0.5));
+  await page.evaluate(() => window.demo.view3d.render(0)); await page.locator('#plane3d').screenshot({ path: `${out}/look-right.png` });
+  await page.evaluate(() => window.demo.pretendBus.stick.hat('center'));
+  await page.evaluate(() => window.demo.tick(0.1));
+  const easing = await st();
+  for (let i = 0; i < 60; i++) await page.evaluate(() => window.demo.tick(0.1));
+  check('POV centered: the view eases back to straight ahead', easing.look.yaw > 0 && easing.look.yaw < held.look.yaw && (await st()).look.yaw === 0);
+  await page.evaluate(() => window.demo.pretendBus.stick.hat('up-left'));
+  for (let i = 0; i < 5; i++) await page.evaluate(() => window.demo.tick(0.1));
+  await page.evaluate(() => { window.demo.pretendBus.stick.hat('center'); window.demo.pretendBus.stick.press(4); });
+  check('thumb stick press (4) recenters the view at once', JSON.stringify((await st()).look) === '{"yaw":0,"pitch":0}' && (await logText()).includes('view: straight ahead'));
+  await page.evaluate(() => window.demo.pretendBus.stick.release(4));
+  check('require pinky to arm: ticked by default', await page.isChecked('#requireArm'));
+  await page.evaluate(() => window.demo.pretendBus.stick.press(1)); await page.evaluate(() => window.demo.tick(0.05));
+  check('trigger without the pinky switch: safe, no TX', (await st()).radio === 'safe' && (await page.textContent('#radio')) === 'safe');
+  await page.evaluate(() => { window.demo.pretendBus.stick.release(1); window.demo.pretendBus.stick.press(6); window.demo.pretendBus.stick.press(1); }); await page.evaluate(() => window.demo.tick(0.05));
+  check('pinky switch held + trigger: TX, logged', (await st()).radio === 'TX' && (await page.textContent('#radio')) === 'TX' && (await logText()).includes('radio: TX (push-to-talk)'));
+  await shot({ path: `${out}/1440-tx.png` });
+  await page.evaluate(() => { window.demo.pretendBus.stick.release(1); window.demo.pretendBus.stick.release(6); });
+  await page.uncheck('#requireArm');
+  await page.evaluate(() => window.demo.pretendBus.stick.press(1)); await page.evaluate(() => window.demo.tick(0.05));
+  check('arming off: the trigger alone transmits', (await st()).radio === 'TX');
+  await page.evaluate(() => window.demo.pretendBus.stick.release(1)); await page.check('#requireArm');
+  // switches latch: SW1 nav, SW5 landing, TGL1 bus 1; the hangar model's own light state follows; a lamp dot appears
+  const press = (n) => page.evaluate(async (n) => { const t = window.demo.pretendBus.throttle; t.press(n); await new Promise((r) => setTimeout(r, 50)); t.release(n); await new Promise((r) => setTimeout(r, 50)); }, n);
+  const lampPx = () => page.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const m = await import('./demo/throttle-picture.js'), b = m.hitBoxes().find((x) => x.id === 'SW1/SW2');
+    const d = document.getElementById('throttlePic').getContext('2d').getImageData(b.x + b.w + 1, b.y + 4, 6, 6).data;
+    let g = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 150 && d[i] < 100) g++; return g;
+  });
+  const before3d = await render(3);
+  const px0 = await lampPx();
+  await press(6); await press(10); await page.evaluate(() => { window.demo.pretendBus.throttle.release(13); window.demo.pretendBus.throttle.press(12); });
+  await page.evaluate(() => window.demo.tick(0.05));
+  const after3d = await render(3), px1 = await lampPx(), on = await st();
+  check('SW1 / SW5 / TGL1 latch on: nav, landing, bus 1, and the hangar model shows them', !before3d.lights.nav && !before3d.lights.landing && after3d.lights.nav && after3d.lights.landing && after3d.lit.landing && on.systems.avionicsBus1 && on.lamps[6] && on.lamps[10] && on.lamps[12]);
+  check('a green lamp dot appears beside SW1 when its light is on', px0 === 0 && px1 > 3);
+  await page.locator('#plane3d').screenshot({ path: `${out}/lights-on.png` });
+  await page.locator('#throttlePic').screenshot({ path: `${out}/throttle-lamps.png` });
+  await press(6);
+  const off3d = await render(3);
+  check('SW1 pressed again: nav lights off (in the model too)', !off3d.lights.nav && off3d.lights.landing && !(await st()).lamps[6]);
+  await press(10); await page.evaluate(() => { window.demo.pretendBus.throttle.release(12); window.demo.pretendBus.throttle.press(13); });
+  await page.evaluate(() => window.demo.tick(0.05));
+  check('TGL1 down: bus 1 off; all lights back off', !(await st()).systems.avionicsBus1 && !(await render(2)).lights.landing);
+  await page.evaluate(() => window.demo.pretendBus.throttle.release(13));
+  await page.click('#legend summary');
+  check('Legend lists the Controls table from the bindings', await page.evaluate(() => document.querySelectorAll('#controlsTable tr').length >= 18 && /push-to-talk/.test(document.getElementById('controlsTable').textContent) && /Witch hat \(H1\)/.test(document.getElementById('controlsTable').textContent)));
+  await page.click('#legend summary');
+}
 // close crops of the throttle picture in set states (through the pretend throttle)
 {
   const set = (fn) => page.evaluate(fn);
@@ -205,30 +292,31 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
   check('dial readouts at 0', await page.evaluate(() => window.demo.active().throttle.state.raw.Z === 0));
   await set(() => window.demo.pretendBus.throttle.set({ Z: 255, Rz: 255, Dial: 255, Slider: 255 })); await crop('dials-255');
   await set(() => window.demo.pretendBus.throttle.set({ Z: 182, Rz: 64 })); await crop('dials-mid');
+  await set(() => window.demo.pretendBus.throttle.set({ Z: 0, Rz: 192 })); await crop('g-192');
   await set(() => { const t = window.demo.pretendBus.throttle; t.set({ Z: 0, Rz: 0, Dial: 0, Slider: 0 }); t.slide('right'); }); await crop('sld-on');
   await set(() => { window.demo.pretendBus.throttle.mode('S1'); });     // the Copy report check below expects S1 and SLD right
 }
 
 // click buttons and the hat on the picture
 await page.check('#logAxes');
-const [bx, by] = await gripSpot(52, 206);   // silver button A
+const [bx, by] = await gripSpot(44, 222);   // silver button A
 await page.mouse.click(bx, by);
 await frame();
 let log = await logText();
 check('click button 2 on the picture: logged with its byte and bit', log.includes('pretend stick: button 2 (A (silver button)) pressed  (byte 6 bit 1)') && log.includes('button 2 (A (silver button)) released (byte 6 bit 1)'), log.split('\n').slice(-3).join(' | '));
 check('the last change names the bit', (await page.textContent('#changeStick')).includes('button 2: byte 6 bit 1'));
 check('the changed byte is highlighted', (await page.innerHTML('#rawStick')).includes('<span title="byte 6" class="hot">'));
-const [hx, hy] = await gripSpot(44, 164 + 9);   // the POV hat, upper part
+const [hx, hy] = await gripSpot(-30, 176 + 9);   // the POV hat, upper part
 await page.mouse.move(hx, hy); await page.mouse.down(); await frame();
 check('press the POV hat up', await page.evaluate(() => window.demo.active().stick.state.hat === 'up'));
 check('the hat is not a numbered button: no chip lights', await page.evaluate(() => document.querySelectorAll('#chipsStick .chip.on').length === 0));
 await page.mouse.up();
 {
-  const [x, y] = await gripSpot(18 + 13, 200);      // hat H1, right element
+  const [x, y] = await gripSpot(14 + 13, 200);      // hat H1, right element
   await page.mouse.move(x, y); await page.mouse.down(); await frame();
-  check('press hat H1 right on the picture: button 8, logged by name', await page.evaluate(() => window.demo.active().stick.state.buttons.has(8)) && (await logText()).includes('button 8 (hat H1 right) pressed'));
+  check('press hat H1 right on the picture: button 8, logged by name', await page.evaluate(() => window.demo.active().stick.state.buttons.has(8)) && (await logText()).includes('button 8 (witch hat H1 right) pressed'));
   await page.mouse.up();
-  const [x2, y2] = await gripSpot(6, 150 + 11);     // hat H2, up element (grip y points up)
+  const [x2, y2] = await gripSpot(14, 152 + 11);    // hat H2, up element (grip y points up)
   await page.mouse.click(x2, y2);
   check('click hat H2 up: button 11', (await logText()).includes('button 11 (hat H2 up) pressed'));
 }
@@ -274,7 +362,7 @@ await page.click('#labelButtons');
 check('label mode replaces the tools row', await page.isVisible('#labelBar') && !(await page.isVisible('#toolsRow')));
 await page.evaluate(() => window.demo.pretendBus.stick.click(5));
 await page.waitForSelector('#labelInput:not([hidden])');
-check('label step shows the button, its known name and its bits', (await page.textContent('#labelText')) === 'stick button 5 (D (pinky button)) (byte 6 bit 4). Name it:' && (await page.getAttribute('#labelInput', 'placeholder')) === 'known as: D (pinky button)');
+check('label step shows the button, its known name and its bits', (await page.textContent('#labelText')) === 'stick button 5 (D) (byte 6 bit 4). Name it:' && (await page.getAttribute('#labelInput', 'placeholder')) === 'known as: D');
 await page.fill('#labelInput', 'pinkie switch');
 await page.click('#labelSave');
 await render(1);
@@ -286,7 +374,7 @@ check('Buttons tab lists every button with its bits, your name and its known nam
   const rows = [...document.querySelectorAll('#buttonRows tr')];
   const r5 = rows.find((r) => r.cells[0].textContent === 'stick' && r.cells[1].textContent === '5');
   const t33 = rows.find((r) => r.cells[0].textContent === 'throttle' && r.cells[1].textContent === '33');
-  return rows.length === 17 + 36 && r5.cells[2].textContent === 'byte 6 bit 4' && r5.querySelector('input').value === 'pinkie switch' && r5.cells[4].textContent === 'D (pinky button)' && t33.cells[4].textContent === 'SLD slide switch right (on)' && t33.cells[2].textContent === 'byte 6 bit 4';
+  return rows.length === 17 + 36 && r5.cells[2].textContent === 'byte 6 bit 4' && r5.querySelector('input').value === 'pinkie switch' && r5.cells[4].textContent === 'D' && t33.cells[4].textContent === 'SLD slide switch right (on)' && t33.cells[2].textContent === 'byte 6 bit 4';
 }));
 await shot({ path: `${out}/1440-buttons-tab.png` });
 await page.click('.tab[data-tab="logTab"]');
@@ -353,7 +441,7 @@ await page.evaluate(() => { window.demo.bus.stick.set({ X: 65535 }); window.demo
 for (let i = 0; i < 6; i++) await page.evaluate(() => window.demo.tick(0.25));
 check('the connected stick flies the airplane', (await named()).roll === 1 && await page.evaluate(() => window.demo.plane.rpm > 2000));
 await page.evaluate(() => window.demo.bus.stick.set({ X: 32768 })); await frame();
-const [rx, ry] = await gripSpot(52, 206);
+const [rx, ry] = await gripSpot(44, 222);
 await page.mouse.click(rx, ry);
 check('with ?mock=1 the picture drives the connected pretend stick through the library', (await logText()).includes('stick: button 2 (A (silver button)) pressed'));
 await page.evaluate(() => window.demo.bus.stick.unplug()); await frame();

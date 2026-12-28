@@ -26,7 +26,7 @@ export function partReportText(p, { pretend = false } = {}) {
   lines.push(`Hats: ${Object.entries(s.hats).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`);
   lines.push(`Buttons held: ${[...s.buttons].sort((a, b) => a - b).join(' ') || 'none'}`);
   const labels = Object.entries(p.labels);
-  if (p.part === 'stick') lines.push('Stick buttons: 1-3, 5, 6 and hats H1 / H2 confirmed; H1 / H2 direction order, 4 and 15-17 not confirmed (label them yourself)');
+  if (p.part === 'stick') lines.push('Stick buttons: 1-6 (4 = thumb stick press, 6 = pinky switch) and hats H1 (witch hat) / H2 confirmed; H1 / H2 direction order not confirmed; 15-17 seen but not placed (label them yourself)');
   lines.push(`Your button labels: ${labels.length ? labels.map(([n, t]) => `${n} = ${t}`).join(', ') : 'none yet'}`);
   lines.push(`Calibration: ${p.axisFields.map((f) => { const c = p.calibration[f.name]; return `${f.name} ${c.min}..${c.center}..${c.max}${c.invert ? ' flipped' : ''} dz ${c.deadzone}`; }).join('; ')}`);
   lines.push(`Movement threshold: ${p.significantPercent}% of each axis's range; smoothing: ${Object.entries(p.smoothing).map(([k, v]) => `${k} ${v} s`).join(', ') || 'none'}`);

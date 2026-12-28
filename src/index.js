@@ -3,7 +3,7 @@
 // tilt, twist, thumb stick, hat and 17 buttons; the throttle's two levers, dials, thumb stick and 36 buttons. WebHID, with a Gamepad API
 // fallback. Read-only: nothing is ever sent to either part. No dependencies, no build step.
 // The throttle's controls were seen on a real throttle; their bit positions are read from its description at open.
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 export { Hotas, FILTERS, partOf, isHotasDevice, WrongDeviceError, wrongDeviceMessage } from './hotas.js';
 export { HotasPart, DEFAULT_SMOOTHING } from './hotas-part.js';
 export { createCalibration, CAL_STEPS, STICK_CAL_STEPS, THROTTLE_CAL_STEPS, CAL_DEFAULTS } from './calibration.js';
@@ -18,6 +18,7 @@ export { stickCollections, throttleSettingsCollections, throttleCollections, che
 export { gamepadPart, gamepadFrame, gamepadHat, GAMEPAD_HAT_AXIS, GAMEPAD_BUTTON_CAP } from './gamepad.js';
 export { buildReportText, partReportText } from './report-text.js';
 export { throttleControls, modeButtons, dialReading } from './throttle-controls.js';
+export { createToggle, createSwitchPair, latch, DEFAULT_DEBOUNCE_MS } from './toggle.js';
 export { leverScale, scalePosition, rawForPosition, SCALE_POINTS, SCALE_BACK, SCALE_FULL, SCALE_END, EXTRA_LINES } from './lever-scale.js';
 export {
   VENDOR_ID, STICK_PRODUCT_ID, THROTTLE_PRODUCT_ID, DESKTOP_PAGE, JOYSTICK_USAGE, VENDOR_PAGE, PARTS, HAT_DIRECTIONS,

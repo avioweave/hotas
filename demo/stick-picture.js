@@ -2,12 +2,18 @@
 //
 // The grip leans with roll (left / right) and its head moves up or down with pitch (pushed forward = higher, as it
 // leans away from you); the dial on the base shows the twist. The controls sit where the owner of a real stick found
-// them (CONFIRMED): hat H1 (7-10) at the top right of the grip face, silver button A (2) to its right, the silver POV
-// hat (the 8-way HID hat) lower left of A, hat H2 (11-14) below H1, silver button B (3) on the grip's right side by
-// the index finger, the index-finger trigger (1), the pinky button D (5) and the pinky trigger, the lower lever (6).
-// NOT confirmed: which of 7-10 / 11-14 is up, right, down or left (drawn in that order), button 4, buttons 15-17
-// (drawn on the base) and where the small thumb stick sits (drawn on the left, dashed).
-// Pure drawing + hit testing on a 2D canvas context; main.js wires the pointer.
+// them (CONFIRMED): hat H1, the pointy "witch hat" (7-10), and hat H2 (11-14) in a column on the grip face, H2 below
+// H1; the silver POV hat (the 8-way HID hat) to their LEFT, halfway between them; silver button A (2) at the upper
+// right of the hats, on top; silver button B (3) on the grip's right side face, level with and right of H1 (index
+// finger); the index-finger trigger (1); below it the pinky switch (6), a long single-stage lever pulled by the ring
+// finger and pinky together, with button D (5) right behind it; and the small thumb stick, sticking out of the stalk
+// below the hats, which presses in as button 4.
+// NOT confirmed (see the page's Legend): which of 7-10 / 11-14 is up, right, down or left (drawn in that order).
+// Buttons 15-17 are seen but not placed: NOT drawn (they show in the log and the button chips).
+// The layout is a table (GRIP_SPOTS): a control can list more than one button in `stages` (e.g. stages: [6, 4] for a
+// two-stage lever on some other unit); the drawing then lights the first stage, and the second stage darker and
+// pulled further. Nothing else needs to change. This stick's pinky switch is single-stage.
+// Uncluttered: short labels only. Pure drawing + hit testing on a 2D canvas context; main.js wires the pointer.
 
 export const STICK_W = 400, STICK_H = 400;
 const PIVOT = { x: 200, y: 318 };          // where the grip enters the base
@@ -16,24 +22,32 @@ const DIAL = { x: 200, y: 362, r: 26 };     // twist dial on the base
 const DIRS = ['up', 'up-right', 'right', 'down-right', 'down', 'down-left', 'left', 'up-left'];
 const DIRS4 = ['up', 'right', 'down', 'left'];
 
-// spots on the grip, in grip coordinates (x right, y up from the pivot, before leaning)
+// spots on the grip, in grip coordinates (x right, y up from the pivot, before leaning). `len` = a long control's
+// height (its hit area is a capsule); `pad` = extra hit margin in px (default 3; tight where two controls touch).
 export const GRIP_SPOTS = [
-  { kind: 'hat4', id: 'H1', first: 7, x: 18, y: 200, r: 20, style: 'rings' },   // 7 up, 8 right, 9 down, 10 left (order not confirmed)
-  { kind: 'button', id: 'A', n: 2, x: 52, y: 206, r: 9, silver: true, name: 'A' },
-  { kind: 'hat', id: 'POV', x: 44, y: 164, r: 13 },                              // the 8-way HID hat
-  { kind: 'hat4', id: 'H2', first: 11, x: 6, y: 150, r: 17, style: 'well' },     // 11-14 (order not confirmed)
-  { kind: 'button', id: 'B', n: 3, x: 60, y: 128, r: 9, silver: true, name: 'B' },
-  { kind: 'button', id: 'trigger', n: 1, x: 50, y: 100, r: 11, shape: 'trigger', name: 'trigger' },
-  { kind: 'button', id: 'D', n: 5, x: 26, y: 66, r: 9, name: 'D' },
-  { kind: 'button', id: 'pinky trigger', n: 6, x: 24, y: 30, r: 9, shape: 'lever', name: 'pinky trigger' },
-  { kind: 'thumb', id: 'thumb', n: 4, x: -42, y: 186, r: 14, unconfirmed: true },  // place and press not confirmed
+  { kind: 'hat4', id: 'H1', first: 7, x: 14, y: 200, r: 20, style: 'rings' },    // 7 up, 8 right, 9 down, 10 left (order not confirmed)
+  { kind: 'hat4', id: 'H2', first: 11, x: 14, y: 152, r: 17, style: 'well' },    // 11-14 (order not confirmed)
+  { kind: 'hat', id: 'POV', x: -30, y: 176, r: 13 },                             // left of H1 / H2, halfway between
+  { kind: 'button', id: 'A', n: 2, x: 44, y: 222, r: 9, silver: true, name: 'A' },   // upper right of the hats, on top
+  { kind: 'button', id: 'B', n: 3, x: 68, y: 196, r: 9, silver: true, name: 'B', side: true },   // right side face, level with H1
+  { kind: 'button', id: 'trigger', n: 1, x: 50, y: 100, r: 11, shape: 'trigger' },
+  { kind: 'button', id: 'pinky switch', n: 6, x: 52, y: 60, r: 8, len: 24, shape: 'long', name: 'Pinky switch (6)', pad: 1 },   // pulled by ring finger + pinky
+  { kind: 'button', id: 'D', n: 5, x: 35, y: 60, r: 7, name: 'D', pad: 1 },       // right behind trigger 6
+  { kind: 'thumb', id: 'thumb', n: 4, x: -58, y: 78, r: 9, stem: -40 },           // sticks out of the stalk; pressed in = 4
 ];
-// spots on the base (not leaning): buttons 15-17, not confirmed
-export const BASE_SPOTS = [
-  { kind: 'button', id: '15', n: 15, x: 290, y: 362, r: 10 },
-  { kind: 'button', id: '16', n: 16, x: 318, y: 362, r: 10 },
-  { kind: 'button', id: '17', n: 17, x: 346, y: 362, r: 10 },
-];
+// spots on the base (not leaning). Empty: buttons 15-17 are seen but not placed yet, so they are not drawn
+// (they show in the log and the button chips). Add a row here once a place is confirmed.
+export const BASE_SPOTS = [];
+
+/**
+ * Which stage of a button control is lit: 0 none, 1 the first, 2 the second ... A control lists its buttons in
+ * `stages` (default [n]); a two-stage lever, if one is confirmed, would be e.g. stages: [6, 4] (pulled further = 4).
+ */
+export function stageLit(spot, pressed) {
+  const stages = spot.stages || [spot.n];
+  for (let i = stages.length - 1; i >= 0; i--) if (pressed?.has(stages[i])) return i + 1;
+  return 0;
+}
 
 /** Which direction element of a 4-way hat (H1 / H2) is lit for a Set of pressed buttons, or 'center'. */
 export function hat4Lit(spot, pressed) {
@@ -59,12 +73,18 @@ export function gripPoint(v, x, y) {
 
 /** A spot's center on the canvas (base spots don't lean). */
 export function spotAt(v, s) { return BASE_SPOTS.includes(s) ? { x: s.x, y: s.y } : gripPoint(v, s.x, s.y); }
-/** A spot's hit radius on the canvas. */
-export const hitRadius = (s) => (BASE_SPOTS.includes(s) ? s.r : s.r * G) + 3;
+/** A spot's hit radius on the canvas (around its center, or around its center line for a long control). */
+export const hitRadius = (s) => (BASE_SPOTS.includes(s) ? s.r : s.r * G) + (s.pad ?? 3);
+/** A spot's center line on the canvas: [a, b] (the same point twice for a round control). */
+export function spotLine(v, s) {
+  if (!s.len) { const p = spotAt(v, s); return [p, p]; }
+  return [gripPoint(v, s.x, s.y + s.len / 2), gripPoint(v, s.x, s.y - s.len / 2)];
+}
+/** Distance from (x, y) to a spot's center line. */
+export const spotDistance = (v, s, x, y) => { const [a, b] = spotLine(v, s); return distToSegment(x, y, a, b); };
 
 /**
- * Draw the stick. v = { roll, pitch, twist, thumbX, thumbY (-1..1), hat, pressed: Set of numbers, labels: { n: text },
- * live, pretend, hints: true (show 'button places are hints') }
+ * Draw the stick. v = { roll, pitch, twist, thumbX, thumbY (-1..1), hat, pressed: Set of numbers, labels: { n: text } }
  */
 export function drawStick(ctx, v) {
   ctx.save();
@@ -81,7 +101,7 @@ export function drawStick(ctx, v) {
   ctx.beginPath(); ctx.moveTo(DIAL.x, DIAL.y); ctx.lineTo(DIAL.x + Math.cos(ta) * DIAL.r, DIAL.y + Math.sin(ta) * DIAL.r); ctx.stroke();
   ctx.fillStyle = '#8b949e'; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText('twist', DIAL.x, DIAL.y + 20);
-  ctx.textAlign = 'center'; ctx.font = '10px system-ui, sans-serif'; ctx.fillText('15-17: not confirmed', 318, 388); ctx.textAlign = 'left';
+  ctx.textAlign = 'left';
   // grip: a tapered body, narrow at the base and wide at the head, drawn in grip coordinates so it leans
   const outline = [[-15, 0], [-22, 60], [-62, 96], [-70, 205], [-42, 240], [42, 240], [66, 205], [58, 96], [22, 60], [15, 0]];
   ctx.beginPath();
@@ -90,33 +110,38 @@ export function drawStick(ctx, v) {
   ctx.fillStyle = '#3a414b'; ctx.fill(); ctx.strokeStyle = '#59636f'; ctx.lineWidth = 2; ctx.stroke();
   // spots
   for (const s of [...GRIP_SPOTS, ...BASE_SPOTS]) drawSpot(ctx, v, s);
-  // top-right: what the numbers mean
-  ctx.fillStyle = '#8b949e'; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'right';
-  ctx.fillText(v.live ? '' : 'move the stick to begin', STICK_W - 10, 54);
-  if (v.hints !== false) { ctx.fillText('hat directions, 4, 15-17,', STICK_W - 10, 22); ctx.fillText('thumb stick place: not confirmed', STICK_W - 10, 37); }
-  ctx.textAlign = 'left';
-  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = '#c9d1d9';
+  // readouts on the base
+  ctx.textAlign = 'left'; ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = '#c9d1d9';
   ctx.fillText(`roll ${sgn(v.roll)}`, 32, 328); ctx.fillText(`pitch ${sgn(v.pitch)}`, 32, 341); ctx.fillText(`twist ${sgn(v.twist)}`, 32, 354);
   ctx.fillText(`thumb ${sgn(v.thumbX)} ${sgn(v.thumbY)}`, 32, 367); ctx.fillText(`hat ${v.hat || 'center'}`, 32, 380);
-  ctx.fillStyle = '#8b949e'; ctx.fillText('drag the grip: tilt', 10, 22); ctx.fillText('drag the dial: twist', 10, 37);
   ctx.restore();
 }
 
 function drawSpot(ctx, v, s) {
-  const p = spotAt(v, s), on = (n) => !!v.pressed?.has(n), r = BASE_SPOTS.includes(s) ? s.r : s.r * G;
+  const p = spotAt(v, s), r = BASE_SPOTS.includes(s) ? s.r : s.r * G;
   const text = (t, x, y, color, font = 'bold 11px system-ui, sans-serif') => {
     ctx.fillStyle = color; ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y + 0.5); ctx.textBaseline = 'alphabetic';
   };
   const name = (t, dy = r + 9) => text(t, p.x, p.y + dy, '#8b949e', '9px system-ui, sans-serif');
   if (s.kind === 'button') {
-    ctx.fillStyle = on(s.n) ? LIT : s.silver ? '#c3cad1' : s.n === 1 ? '#5b2a2a' : '#22272e';
+    const stage = stageLit(s, v.pressed);
+    ctx.fillStyle = stage >= 2 ? STAGE2 : stage === 1 ? LIT : s.silver ? '#c3cad1' : s.n === 1 ? '#5b2a2a' : '#22272e';
     ctx.strokeStyle = '#8b949e'; ctx.lineWidth = 1.5;
     ctx.beginPath();
-    if (s.shape === 'trigger' || s.shape === 'lever') roundRect(ctx, p.x - r, p.y - r * 0.8, r * 2, r * 1.6, 4); else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    if (s.shape === 'long') {
+      // the long lower trigger, drawn along the grip (it leans with it)
+      const [a, b] = spotLine(v, s), ang = Math.atan2(b.x - a.x, -(b.y - a.y)), len = Math.hypot(b.x - a.x, b.y - a.y);
+      const pull = stage >= 2 ? 4 : stage === 1 ? 2 : 0;          // a pulled lever moves back toward the grip
+      ctx.save(); ctx.translate(p.x - pull, p.y); ctx.rotate(ang); roundRect(ctx, -r, -len / 2 - r, 2 * r, len + 2 * r, r); ctx.restore();
+    } else if (s.shape === 'trigger') roundRect(ctx, p.x - r, p.y - r * 0.8, r * 2, r * 1.6, 4);
+    else ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
-    text(String(s.n), p.x, p.y, on(s.n) || s.silver ? '#000' : '#e6edf3');
+    text(String(s.n), p.x, p.y, stage || s.silver ? '#000' : '#e6edf3');
     const label = v.labels?.[s.n] || s.name;
-    if (label) text(label.slice(0, 14), p.x, p.y + r + 9, v.labels?.[s.n] ? '#7ee787' : '#8b949e', '9px system-ui, sans-serif');
+    if (label && s.shape === 'long') { ctx.save(); ctx.fillStyle = v.labels?.[s.n] ? '#7ee787' : '#8b949e'; ctx.font = '9px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(label.slice(0, 16), p.x + r + 4, p.y); ctx.restore(); }
+    else if (label && s.side) text(label.slice(0, 14), p.x + r + 7, p.y, v.labels?.[s.n] ? '#7ee787' : '#8b949e', '9px system-ui, sans-serif');
+    else if (label && s.id === 'D') { ctx.save(); ctx.fillStyle = v.labels?.[s.n] ? '#7ee787' : '#8b949e'; ctx.font = '9px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(label.slice(0, 14), p.x - r - 3, p.y); ctx.restore(); }
+    else if (label) text(label.slice(0, 14), p.x, p.y - r - 7, v.labels?.[s.n] ? '#7ee787' : '#8b949e', '9px system-ui, sans-serif');
   } else if (s.kind === 'hat') {
     // POV: silver, a smooth well; the pressed direction lights
     const g = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, 1, p.x, p.y, r);
@@ -125,7 +150,7 @@ function drawSpot(ctx, v, s) {
     ctx.fillStyle = '#6e7781'; ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2); ctx.fill();
     const lit = povLit(v.hat), i = DIRS.indexOf(lit);
     if (i >= 0) { const ang = -Math.PI / 2 + (i * Math.PI) / 4; ctx.fillStyle = LIT; ctx.beginPath(); ctx.arc(p.x + Math.cos(ang) * r * 0.72, p.y + Math.sin(ang) * r * 0.72, 4.5, 0, Math.PI * 2); ctx.fill(); }
-    name('POV');
+    name('POV', r + 8);
   } else if (s.kind === 'hat4') {
     const lit = hat4Lit(s, v.pressed);
     if (s.style === 'rings') {
@@ -147,15 +172,18 @@ function drawSpot(ctx, v, s) {
     });
     name(s.id, -r - 7);
   } else if (s.kind === 'thumb') {
-    ctx.fillStyle = on(s.n) ? LIT : '#22272e'; ctx.strokeStyle = '#8b949e'; ctx.lineWidth = 1.5;
-    if (s.unconfirmed) ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#79c0ff'; ctx.beginPath(); ctx.arc(p.x + (v.thumbX || 0) * r * 0.7, p.y + (v.thumbY || 0) * r * 0.7, 5, 0, Math.PI * 2); ctx.fill();
-    name(`thumb stick? · ${s.n}?`);
+    // a small stick coming out of the side of the stalk: a stem from the stalk's edge, and its knob (moves with Rx / Ry)
+    const base = gripPoint(v, s.stem, s.y);
+    ctx.strokeStyle = '#59636f'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.lineCap = 'butt';
+    const kx = p.x + (v.thumbX || 0) * r * 0.6, ky = p.y + (v.thumbY || 0) * r * 0.6;
+    ctx.fillStyle = v.pressed?.has(s.n) ? LIT : '#22272e'; ctx.strokeStyle = '#8b949e'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(kx, ky, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#79c0ff'; ctx.beginPath(); ctx.arc(kx, ky, 3.5, 0, Math.PI * 2); ctx.fill();
   }
   ctx.textAlign = 'left';
 }
-const LIT = '#ffd166';
+const LIT = '#ffd166', STAGE2 = '#e8890c';           // second stage: darker, pulled further
 
 /**
  * What is at canvas point (x, y)? Returns { kind: 'button', n } | { kind: 'hat', direction } | { kind: 'thumb', n }
@@ -164,7 +192,7 @@ const LIT = '#ffd166';
 export function hitStick(x, y, v) {
   for (const s of [...BASE_SPOTS, ...GRIP_SPOTS]) {
     const p = spotAt(v, s), d = Math.hypot(x - p.x, y - p.y);
-    if (d > hitRadius(s)) continue;
+    if (spotDistance(v, s, x, y) > hitRadius(s)) continue;
     if (s.kind === 'button') return { kind: 'button', n: s.n };
     if (s.kind === 'thumb') return { kind: 'thumb', n: s.n };
     if (s.kind === 'hat' || s.kind === 'hat4') {
@@ -181,7 +209,7 @@ export function hitStick(x, y, v) {
 }
 
 function distToSegment(x, y, a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l)) : 0;
   return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
 }
 function roundRect(ctx, x, y, w, h, r) {
