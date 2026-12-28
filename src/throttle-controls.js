@@ -29,3 +29,26 @@ export function throttleControls(buttons) {
 
 /** The buttons a mock throttle holds for a mode position (the other two released). */
 export const modeButtons = (position) => Object.fromEntries(MODE_POSITIONS.map((m) => [MODE_BUTTON[m], m === position]));
+
+/**
+ * How to read dial F or G. Seen on a real throttle: they stay where they are turned, so by default they read 0-100%
+ * like RTY3 / RTY4: "F: 72% (turned clockwise)". Pressing them (buttons 2 and 3) does not move the axis; the press
+ * is reported separately. For a dial that springs back to a resting point, `springs: true` reads an offset from rest:
+ * "F: centered", "F: +40% clockwise", "F: −25% counter-clockwise".
+ * Returns { text, line1, line2, offset (-1..1, springs only), value (0..1, where the pointer is drawn), centered }.
+ * `band` = how close to rest still counts as centered (share of the range; covers jitter).
+ */
+export function dialReading(label, raw, { rest = 128, springs = false, max = 255, band = 0.03 } = {}) {
+  if (raw == null) return { text: `${label}: ?`, line1: `${label}: ?`, line2: '', offset: 0, value: springs ? 0.5 : 0, centered: true };
+  if (springs) {
+    const d = raw - rest;
+    if (Math.abs(d) <= band * max) return { text: `${label}: centered`, line1: `${label}: centered`, line2: '', offset: 0, value: 0.5, centered: true };
+    const offset = Math.max(-1, Math.min(1, d > 0 ? d / Math.max(1, max - rest) : d / Math.max(1, rest)));
+    const line1 = `${label}: ${offset > 0 ? '+' : '−'}${Math.round(Math.abs(offset) * 100)}%`, line2 = offset > 0 ? 'clockwise' : 'counter-clockwise';
+    return { text: `${line1} ${line2}`, line1, line2, offset, value: 0.5 + offset / 2, centered: false };
+  }
+  const value = Math.max(0, Math.min(1, raw / max));
+  const how = raw <= 0 ? 'not turned' : raw >= max ? 'fully clockwise' : 'turned clockwise';
+  const line1 = `${label}: ${Math.round(value * 100)}%`;
+  return { text: `${line1} (${how})`, line1, line2: how, value, centered: false };
+}

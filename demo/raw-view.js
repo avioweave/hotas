@@ -45,6 +45,6 @@ export function updateChips(chips, part) {
     const num = Number(n);
     el.classList.toggle('on', part.state.buttons.has(num));
     el.classList.toggle('named', !!part.labels[num]);
-    el.title = `${part.buttonName(num)} · ${part.buttonBits(num)}${part.hint(num) ? ` · maybe: ${part.hint(num)}` : ''}`;
+    el.title = `${part.buttonName(num)} · ${part.buttonBits(num)}${part.hint(num) ? ` · ${part.hint(num)}` : ''}`;
   }
 }

@@ -82,10 +82,13 @@ test('stick events: axes by name, buttons by number with their bits, hat', async
   assert.equal(p.state.named.twist, 1);
   assert.deepEqual(got.find((g) => g[0] === 'button')[1], { number: 17, pressed: true, label: '', bits: 'byte 8 bit 0', part: undefined });
   assert.equal(got.at(-1)[1].direction, 'down-left');
-  assert.equal(p.buttonName(17), 'button 17');
-  p.setLabel(17, 'mode 3');
   assert.equal(p.buttonName(17), 'button 17 (mode 3)');
-  assert.match(p.hint(1), /trigger/);
+  assert.equal(p.hint(17), 'not confirmed');
+  p.setLabel(17, 'my mode');
+  assert.equal(p.buttonName(17), 'button 17 (my mode)', 'your label wins');
+  assert.equal(p.buttonName(1), 'button 1 (trigger (index finger))');
+  assert.equal(p.hint(1), '', 'the trigger is confirmed');
+  assert.equal(p.hint(8), 'direction order not confirmed yet');
   assert.ok(p.state.lastChanges.length > 0 && p.state.lastChanges.every((c) => c.field === 'Hat'), 'the last change names the hat');
 });
 

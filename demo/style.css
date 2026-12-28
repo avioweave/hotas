@@ -29,8 +29,8 @@ canvas { display: block; }
 :root { --pic-h: clamp(170px, calc(100vh - 340px), 400px); }
 .pics { display: flex; gap: 8px; justify-content: center; }
 canvas.pic { height: auto; border-radius: 8px; touch-action: none; cursor: grab; }
-canvas.tpic { aspect-ratio: 440 / 400; width: min(calc(var(--pic-h) * 1.1), 53%); }
-canvas.spic { aspect-ratio: 1; width: min(var(--pic-h), 45%); }
+canvas.tpic { aspect-ratio: 1; width: min(var(--pic-h), 56%); }
+canvas.spic { aspect-ratio: 1; width: min(var(--pic-h), 42%); }
 .rawbox { margin-top: 4px; }
 .raw { margin: 0 0 2px; font: 12px ui-monospace, monospace; background: #161b22; padding: 2px 8px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .raw b { font-family: system-ui, sans-serif; color: #8b949e; font-weight: 500; }
@@ -78,9 +78,9 @@ canvas.spic { aspect-ratio: 1; width: min(var(--pic-h), 45%); }
 }
 @media (max-width: 900px) {
   .stage { grid-template-columns: 1fr; }
-  .pics { flex-wrap: wrap; }
-  canvas.tpic { width: 53%; }
-  canvas.spic { width: 45%; }
+  .pics { flex-direction: column; align-items: center; }
+  canvas.tpic { width: 100%; max-width: 480px; }
+  canvas.spic { width: 100%; max-width: 400px; }
   .view3d { height: 60vw; flex: 0 0 auto; }
   .dock { height: 260px; }
   .card h3 { white-space: normal; }

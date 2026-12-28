@@ -13,8 +13,10 @@
 //   'hat'     { hat: 'Hat', direction: 'up' | ... | 'center' }
 //   'mode'    { position: 'M1' | 'M2' | 'S1' | null, previous }   throttle MODE knob
 //   'slide'   { side: 'right' | 'left' }                          throttle SLD slide switch
-// The throttle's named values also include `power` (0..1): the average of the two levers, or the left lever alone
-// when linkLevers is on (both levers then count as the left one).
+// The throttle's named values also include `power` (0..1): the average of the two levers' power on the printed scale
+// (0 at the back stop, 1 at mark 100; see lever-scale.js), or the left lever alone when linkLevers is on. state.levers
+// has each lever's { mark, power, extra, extraLine, markText, powerText }. named.left / named.right stay the
+// calibrated lever positions over the whole travel (0 back stop, 1 forward stop).
 //   'input'   { state, bytes, changes, significant }   every report whose bytes differ from the last one
 //   'change'  { changes: [...] }          the axis / button / hat events of one report together
 //
@@ -25,8 +27,12 @@
 // raw axis; default 0.05 s on the stick's X, Y and Rz) is applied by tick(now), which the page calls every frame:
 // part.smooth then holds the smoothed named values (roll, pitch, ...).
 //   'disconnect', 'log' { message }
-import { VENDOR_ID, PARTS, STICK_AXES, THROTTLE_AXES, STICK_BUTTON_HINTS, THROTTLE_BUTTON_BY_NUMBER, THROTTLE_DEFAULT_CALIBRATION, THROTTLE_CENTERED, toHex } from './protocol.js';
-import { throttleControls } from './throttle-controls.js';
+import { VENDOR_ID, PARTS, STICK_AXES, THROTTLE_AXES, STICK_BUTTON_BY_NUMBER, THROTTLE_BUTTON_BY_NUMBER, THROTTLE_DEFAULT_CALIBRATION, THROTTLE_CENTERED, toHex } from './protocol.js';
+import { throttleControls, dialReading } from './throttle-controls.js';
+import { leverScale } from './lever-scale.js';
+
+/** Throttle dials that may spring back to a resting point: label, axis, press button. */
+export const SPRING_DIALS = { F: { axis: 'Z', button: 2 }, G: { axis: 'Rz', button: 3 } };
 import { inputLayout, decodeReport, changedBits, changedText, fieldAt, undescribedBits, describeDevice } from './hid-layout.js';
 import { stickCollections, throttleCollections, checkStickLayout, checkThrottleLayout } from './descriptors.js';
 import { normCalibration, normalizeAxis } from './axes.js';
@@ -44,7 +50,10 @@ export class HotasPart extends EventTarget {
    *   axes: { roll: 'X', ... } (which raw axis each named axis reads), labels: { 1: 'trigger', ... },
    *   significantPercent: how far (percent of the range) an axis must move to count (default 1),
    *   smoothing: { X: 0.05, ... } seconds by raw axis (default DEFAULT_SMOOTHING[part]),
-   *   linkLevers: throttle only, true = the left lever drives both }
+   *   linkLevers: throttle only, true = the left lever drives both,
+   *   dials: throttle only, { Z: { rest, springs }, Rz: { rest, springs } } for dials F and G; springs defaults to
+   *     false (seen on a real throttle: they stay where they are turned, so they read 0-100%); rest (used only
+   *     with springs) defaults to the first value seen }
    */
   constructor(o = {}) {
     super();
@@ -62,6 +71,7 @@ export class HotasPart extends EventTarget {
     this._smoothRaw = {};
     this._tickAt = null;
     this._link = !!o.linkLevers;
+    this.dialSettings = Object.fromEntries(Object.values(SPRING_DIALS).map(({ axis }) => [axis, { rest: o.dials?.[axis]?.rest ?? null, springs: o.dials?.[axis]?.springs ?? false }]));
     this._calOptions = this.part === 'throttle' ? mergeCal(THROTTLE_DEFAULT_CALIBRATION, o.calibration) : (o.calibration || {});
     this.stats = { reports: 0, changed: 0, significant: 0 };
     this.history = [];
@@ -76,7 +86,7 @@ export class HotasPart extends EventTarget {
 
   /** Throttle: true = the left lever drives both (power = left lever). Applies at once. */
   get linkLevers() { return this._link; }
-  set linkLevers(on) { this._link = !!on; if (this.state) this.state.named = this._named(this.state.values); }
+  set linkLevers(on) { this._link = !!on; if (this.state) { this.state.named = this._named(this.state.values, this.state.raw); this.state.levers = this._levers(this.state.raw); } }
 
   get connected() { return this.source === 'gamepad' ? !this.closed : !!this.hidDevice?.opened; }
   get name() { return this.part; }
@@ -102,23 +112,49 @@ export class HotasPart extends EventTarget {
     this.state = this._blank();
   }
 
+  /** Dials F and G: { F: { ...dialReading(), pressed, raw, rest, springs }, G: ... }. The press is separate from the turn. */
+  _dials(raw, buttons) {
+    const out = {};
+    for (const [label, { axis, button }] of Object.entries(SPRING_DIALS)) {
+      const d = this.dialSettings[axis], rest = d.rest ?? 128;
+      out[label] = { ...dialReading(label, raw[axis], { rest, springs: d.springs }), pressed: buttons.has(button), raw: raw[axis] ?? null, rest, springs: d.springs };
+    }
+    return out;
+  }
+  /** Throttle: set dial F (Z) or G (Rz): { rest, springs }. Applies at once. */
+  setDial(axis, { rest, springs } = {}) {
+    const d = this.dialSettings?.[axis];
+    if (!d) throw new Error(`the ${this.part} has no spring-back dial ${axis} (use Z for dial F, Rz for dial G)`);
+    if (rest != null) d.rest = rest;
+    if (springs != null) d.springs = !!springs;
+    if (this.state?.dials) this.state.dials = this._dials(this.state.raw, this.state.buttons);
+  }
+
   /** Is this raw axis centered (-1..1)? The stick's are; on the throttle only the thumb stick. */
   _centered(axis) { return this.part === 'stick' || THROTTLE_CENTERED.includes(axis); }
 
   /** The named values from per-axis values: the axis map, plus the throttle's power. */
-  _named(values) {
+  /** Throttle: each lever on the printed scale ({ left, right }: leverScale()); linked = both read the left lever. */
+  _levers(raw) {
+    if (this.part !== 'throttle') return null;
+    const left = leverScale(raw?.[this.axisMap.left]), right = this.linkLevers ? left : leverScale(raw?.[this.axisMap.right]);
+    return { left, right };
+  }
+
+  _named(values, raw) {
     const out = {};
     for (const [k, axis] of Object.entries(this.axisMap)) out[k] = values[axis] ?? 0;
     if (this.part === 'throttle') {
       if (this.linkLevers) out.right = out.left;
-      out.power = Math.round(((out.left + out.right) / 2) * 10000) / 10000;
+      const lv = this._levers(raw || {});
+      out.power = Math.round(((lv.left.power + lv.right.power) / 2) * 10000) / 10000;   // 0 at the back stop, 1 at mark 100
     }
     return out;
   }
 
   _blank() {
     return { raw: Object.fromEntries(this.axisFields.map((f) => [f.name, null])), values: Object.fromEntries(this.axisFields.map((f) => [f.name, this.part === 'stick' ? 0 : 0])),
-      named: this._named({}), controls: this.part === 'throttle' ? throttleControls(new Set()) : null, hats: Object.fromEntries(this.hatFields.map((f) => [f.name, 'center'])), hat: 'center',
+      named: this._named({}, {}), levers: this._levers({}), controls: this.part === 'throttle' ? throttleControls(new Set()) : null, dials: this.part === 'throttle' ? this._dials({}, new Set()) : null, hats: Object.fromEntries(this.hatFields.map((f) => [f.name, 'center'])), hat: 'center',
       buttons: new Set(), bytes: null, live: false };
   }
 
@@ -148,13 +184,15 @@ export class HotasPart extends EventTarget {
     const f = this.report.fields.find((x) => x.kind === 'button' && x.number === number);
     return f ? `byte ${f.offset >> 3} bit ${f.offset & 7}` : '';
   }
-  /** "button 5" or "button 5 (my label)". Never a guessed name: hints are separate (hint()). */
+  /** The library's map entry for a button ({ label, note? }), or undefined. */
+  mapEntry(number) { return (this.part === 'stick' ? STICK_BUTTON_BY_NUMBER : THROTTLE_BUTTON_BY_NUMBER)[number]; }
+  /** "button 5 (D (pinky button))": your label first, else the library's name; "button n" when neither. */
   buttonName(number) {
-    const name = this.labels[number] || (this.part === 'throttle' ? THROTTLE_BUTTON_BY_NUMBER[number]?.label : '');
+    const name = this.labels[number] || this.mapEntry(number)?.label;
     return name ? `button ${number} (${name})` : `button ${number}`;
   }
-  /** The public spec-sheet hint for a stick button (NOT confirmed), or ''. */
-  hint(number) { return this.part === 'stick' ? STICK_BUTTON_HINTS[number] || '' : ''; }
+  /** What is still open about a button's name: 'not confirmed', 'direction order not confirmed yet', or ''. */
+  hint(number) { return this.mapEntry(number)?.note || ''; }
   setLabel(number, text) { const t = String(text || '').trim(); if (t) this.labels[number] = t; else delete this.labels[number]; }
 
   // ---------------------------------------------------------------- input
@@ -183,11 +221,16 @@ export class HotasPart extends EventTarget {
       s.raw[f.name] = raw ?? null;
       s.values[f.name] = raw == null ? 0 : normalizeAxis(raw, this.calibration[f.name]);
     }
-    s.named = this._named(s.values);
+    s.named = this._named(s.values, s.raw);
+    s.levers = this._levers(s.raw);
     for (const f of this.hatFields) s.hats[f.name] = frame.hats[f.name] || 'center';
     s.hat = s.hats.Hat || 'center';
     for (const n of frame.buttons) s.buttons.add(n);
-    if (this.part === 'throttle') s.controls = throttleControls(s.buttons);
+    if (this.part === 'throttle') {
+      s.controls = throttleControls(s.buttons);
+      for (const [axis, d] of Object.entries(this.dialSettings)) if (d.rest == null && s.raw[axis] != null) d.rest = s.raw[axis];   // rest = seen at connect
+      s.dials = this._dials(s.raw, s.buttons);
+    }
     this.state = s;
 
     const changes = [];
@@ -232,7 +275,7 @@ export class HotasPart extends EventTarget {
     }
     const values = {};
     for (const f of this.axisFields) { const r = this._smoothRaw[f.name]; values[f.name] = r == null ? 0 : normalizeAxis(r, this.calibration[f.name]); }
-    this.smooth = this._named(values);
+    this.smooth = this._named(values, this._smoothRaw);
     return this.smooth;
   }
 

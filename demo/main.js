@@ -10,7 +10,7 @@
 //   index.html?flat=1          acts as if the browser had no WebGL
 // The pretend devices are mock HID devices (src/mock.js) carrying a description, so every click goes through the
 // same parsing as a real device.
-import { Hotas, createMockHotas, createCalibration, buildReportText, axisPosition, THROTTLE_CAL_STEPS, THROTTLE_CENTERED, VERSION } from '../src/index.js';
+import { Hotas, createMockHotas, createCalibration, buildReportText, axisPosition, rawForPosition, THROTTLE_CAL_STEPS, THROTTLE_CENTERED, VERSION } from '../src/index.js';
 import { createAirplane, fromHotas, step, partItems, statusText } from './airplane.js';
 import { drawStick, hitStick, STICK_W, STICK_H } from './stick-picture.js';
 import { drawThrottle, hitThrottle, leverFromDrag, THROTTLE_W, THROTTLE_H } from './throttle-picture.js';
@@ -55,7 +55,10 @@ const nameOf = (p) => (p === pretend.stick || p === pretend.throttle ? `pretend 
 
 function wire(p) {
   p.significantPercent = settings.significantPercent;
-  if (p.part === 'throttle') p.linkLevers = settings.linkLevers;
+  if (p.part === 'throttle') {
+    p.linkLevers = settings.linkLevers;
+    p.setDial('Z', { springs: $('springF').checked }); p.setDial('Rz', { springs: $('springG').checked });
+  }
   p.addEventListener('mode', (e) => log(`${nameOf(p)}: MODE knob ${e.detail.position ?? 'between positions'}`));
   p.addEventListener('slide', (e) => log(`${nameOf(p)}: SLD switch ${e.detail.side}`));
   p.addEventListener('button', (e) => {
@@ -120,6 +123,10 @@ if (!bus && !(support.hid && support.secure)) { $('connect').hidden = true; $('n
 
 // ---------------------------------------------------------------- settings
 $('threshold').onchange = (e) => { settings.significantPercent = Number(e.target.value); for (const p of allParts()) p.significantPercent = settings.significantPercent; log(`an axis now counts as moved at ${settings.significantPercent}% of its range`); };
+for (const [id, axis] of [['springF', 'Z'], ['springG', 'Rz']]) $(id).onchange = (e) => {
+  for (const p of allParts()) if (p.part === 'throttle') p.setDial(axis, { springs: e.target.checked });
+  log(`dial ${axis === 'Z' ? 'F' : 'G'}: ${e.target.checked ? 'springs to center (shown as an offset from rest)' : 'stays where it is left (shown 0-100%)'}`);
+};
 $('linkLevers').onchange = (e) => { settings.linkLevers = e.target.checked; for (const p of allParts()) if (p.part === 'throttle') p.linkLevers = settings.linkLevers; log(settings.linkLevers ? 'levers linked: the left lever drives both' : 'levers separate'); };
 $('camera').onchange = (e) => view3d?.setView(e.target.value);
 $('teaching').onchange = (e) => view3d?.setTeaching(e.target.checked);
@@ -144,7 +151,7 @@ function startLabel(p, n) {
   $('labelText').textContent = `${p.buttonName(n).replace('button', `${p.part} button`)} (${p.buttonBits(n)}). Name it:`;
   const input = $('labelInput');
   input.hidden = false; $('labelSave').hidden = false;
-  input.value = p.labels[n] || ''; input.placeholder = p.hint(n) ? `maybe: ${p.hint(n)}` : 'your own name';
+  input.value = p.labels[n] || ''; input.placeholder = p.mapEntry(n) ? `known as: ${p.mapEntry(n).label}${p.hint(n) ? ` (${p.hint(n)})` : ''}` : 'your own name';
   input.focus();
 }
 function stopLabel() { labeling = false; labelTarget = null; $('labelBar').hidden = true; $('toolsRow').hidden = false; }
@@ -181,6 +188,12 @@ function calFrame(now) {
   if (st.done) {
     try {
       for (const [axis, c] of Object.entries(st.result)) calPart.setCalibration(axis, c);
+      for (const [axis, d] of Object.entries(st.dials || {})) {
+        if (!calPart.dialSettings?.[axis]) continue;
+        calPart.setDial(axis, d);
+        const box = $(axis === 'Z' ? 'springF' : 'springG'); if (box && d.springs != null) box.checked = d.springs;
+        log(`dial ${axis === 'Z' ? 'F' : 'G'}: rests at ${d.rest ?? '?'}${d.springs == null ? '' : d.springs ? ', springs back to it' : ', stays where it is left'}`);
+      }
       log(`calibrated: ${Object.entries(st.result).map(([a]) => { const c = calPart.calibration[a]; return `${a} ${c.min}..${c.center}..${c.max}${c.invert ? ' flipped' : ''}`; }).join(', ') || 'everything skipped'}`);
     } catch (err) { log(`⚠ calibration not applied (${err.message})`); }
     stopCal(); return;
@@ -203,7 +216,7 @@ function stickView(p) {
 function throttleView(p) {
   const s = p.state, values = {};
   for (const f of p.axisFields) values[f.name] = axisPosition(s.raw[f.name], p.calibration[f.name]);
-  return { left: s.named.left, right: s.named.right, power: s.named.power, values, pressed: s.buttons, controls: s.controls, labels: p.labels,
+  return { left: s.named.left, right: s.named.right, power: s.named.power, values, raw: s.raw, dials: s.dials, levers: s.levers, pressed: s.buttons, controls: s.controls, labels: p.labels,
     live: s.live, linked: p.linkLevers, missing: p.missingButtons };
 }
 const point = (canvas, e, W, H) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
@@ -231,9 +244,9 @@ throttlePic.addEventListener('pointerdown', (e) => {
   if (!m) { log('this is a real throttle: move the throttle itself (the picture follows it)'); return; }
   const [x, y] = point(throttlePic, e, THROTTLE_W, THROTTLE_H), v = throttleView(p), hit = hitThrottle(x, y, v);
   if (!hit) return;
+  if (hit.kind === 'lock') { log('the lever lock is a mechanical part the computer can\'t read; "link levers" does the same in software'); return; }
   throttlePic.setPointerCapture(e.pointerId);
-  const rawOf = (power, axis) => { const c = p.calibration[axis]; return Math.round(c.min + (c.invert ? 1 - power : power) * (c.max - c.min)); };
-  if (hit.kind === 'grip') gesture = { kind: 'lever', m, lever: hit.lever, y0: y, power0: v[hit.lever], rawOf };
+  if (hit.kind === 'grip') gesture = { kind: 'lever', m, lever: hit.lever, y0: y, pos0: v.levers[hit.lever].pos };
   else if (hit.kind === 'button' && hit.latch) {           // a toggle stays where it is flipped
     const pair = hit.n % 2 === 0 ? [hit.n, hit.n + 1] : [hit.n - 1, hit.n];
     for (const n of pair) if (n !== hit.n) m.release(n);
@@ -241,7 +254,7 @@ throttlePic.addEventListener('pointerdown', (e) => {
   } else if (hit.kind === 'button') { m.press(hit.n); gesture = { kind: 'button', m, n: hit.n }; }
   else if (hit.kind === 'slide') m.slide(p.state.controls.slide === 'right' ? 'left' : 'right');
   else if (hit.kind === 'mode') { if (hit.position) m.mode(hit.position); }
-  else if (hit.kind === 'dial') gesture = { kind: 'dial', m, axis: hit.axis, n: hit.n, x0: x, v0: v.values[hit.axis], moved: false };
+  else if (hit.kind === 'dial') gesture = { kind: 'dial', m, part: p, axis: hit.axis, n: hit.n, x0: x, v0: v.values[hit.axis], moved: false };   // drag right = clockwise
   else if (hit.kind === 'thumb') gesture = { kind: 'tthumb', m, n: hit.n, x0: x, y0: y, moved: false };
 });
 throttlePic.addEventListener('pointermove', (e) => {
@@ -249,8 +262,8 @@ throttlePic.addEventListener('pointermove', (e) => {
   if (!g || g.m.kind !== 'throttle') return;
   const [x, y] = point(throttlePic, e, THROTTLE_W, THROTTLE_H);
   if (g.kind === 'lever') {
-    const power = leverFromDrag(g.power0, g.y0, y), axis = g.lever === 'left' ? 'X' : 'Y';
-    g.m.set(settings.linkLevers ? { X: g.rawOf(power, 'X'), Y: g.rawOf(power, 'Y') } : { [axis]: g.rawOf(power, axis) });
+    const raw = rawForPosition(leverFromDrag(g.pos0, g.y0, y)), axis = g.lever === 'left' ? 'X' : 'Y';   // along the printed scale
+    g.m.set(settings.linkLevers ? { X: raw, Y: raw } : { [axis]: raw });
   } else if (g.kind === 'dial') { g.moved = g.moved || Math.abs(x - g.x0) > 3; g.m.setUnit(g.axis, g.v0 + (x - g.x0) / 80, true); }
   else if (g.kind === 'tthumb') { g.moved = g.moved || Math.hypot(x - g.x0, y - g.y0) > 4; g.m.setUnit('Rx', (x - g.x0) / 30); g.m.setUnit('Ry', (y - g.y0) / 30); }
 });
@@ -262,6 +275,8 @@ const endGesture = () => {
   if (g.kind === 'thumb') { if (!g.moved) g.m.click(g.n); g.m.set({ Rx: 128, Ry: 128 }); }   // a click without dragging presses it in
   if (g.kind === 'tthumb') { if (!g.moved) g.m.click(g.n); g.m.set({ Rx: 127, Ry: 127 }); }
   if (g.kind === 'dial' && !g.moved && g.n) g.m.click(g.n);       // a click on dial F or G presses it
+  const spring = g.kind === 'dial' && g.part.dialSettings?.[g.axis];
+  if (spring && g.moved && spring.springs) g.m.set({ [g.axis]: spring.rest ?? 128 });   // a spring-back dial returns to rest
   if (g.kind === 'button') g.m.release(g.n);
   if (g.kind === 'hat') g.m.hat('center');
 };

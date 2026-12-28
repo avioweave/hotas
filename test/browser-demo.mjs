@@ -56,7 +56,7 @@ async function layoutCheck(label) {
 // canvas point (logical) -> page point
 async function canvasPoint(id, x, y) {
   const b = await page.locator('#' + id).boundingBox();
-  const [W, H] = id === 'stickPic' ? [400, 400] : [440, 400];
+  const [W, H] = id === 'stickPic' ? [400, 400] : [480, 480];
   return [b.x + (x * b.width) / W, b.y + (y * b.height) / H];
 }
 async function gripSpot(gx, gy) {
@@ -108,7 +108,7 @@ check('status line under the 3D view', (await page.textContent('#planeStatus')).
 await shot({ path: `${out}/1440-full-power.png` });
 // drag the left grip down on the picture: left lever back to idle, the right one stays
 {
-  const [lx, ly] = await canvasPoint('throttlePic', 36, 182);
+  const [lx, ly] = await canvasPoint('throttlePic', 40, 180);
   await page.mouse.move(lx, ly); await page.mouse.down();
   await page.mouse.move(lx, ly + 160, { steps: 6 }); await page.mouse.up();
   const n2 = await page.evaluate(() => ({ ...window.demo.active().throttle.state.named }));
@@ -118,45 +118,124 @@ await page.check('#linkLevers');
 check('link levers: the left lever drives both', await page.evaluate(() => window.demo.active().throttle.state.named.power === 0));
 await page.uncheck('#linkLevers');
 await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
-// the throttle's controls on the picture: MODE knob, SLD switch, a toggle, the thumb-stick press, hat H3
+// the throttle's controls on the picture, by their hit boxes: MODE knob, SLD, a toggle, the rockers, the thumb-stick
+// press, hat H3, dial F (drag right = clockwise), the lock
 {
-  const spots = await page.evaluate(async () => { const m = await import('./demo/throttle-picture.js'); const v = { left: 0, right: 1 }; return m.throttleSpots(v); });
-  const mode = spots.find((x) => x.kind === 'mode'), sld = spots.find((x) => x.kind === 'slide'), tgl = spots.find((x) => x.label === 'TGL2');
-  const thumb = spots.find((x) => x.kind === 'thumb'), h3 = spots.find((x) => x.hat === 'H3');
-  let [x, y] = await canvasPoint('throttlePic', mode.x + Math.cos((50 - 90) * Math.PI / 180) * (mode.r + 14), mode.y + Math.sin((50 - 90) * Math.PI / 180) * (mode.r + 14));
+  const boxes = await page.evaluate(async () => { const m = await import('./demo/throttle-picture.js'); return m.hitBoxes(window.demo.active().throttle ? { left: window.demo.active().throttle.state.named.left, right: window.demo.active().throttle.state.named.right } : {}).map(({ spot, ...b }) => b); });
+  const box = (id) => boxes.find((b) => b.id === id);
+  const at = async (id, fx = 0.5, fy = 0.5) => { const b = box(id); return canvasPoint('throttlePic', b.x + b.w * fx, b.y + b.h * fy); };
+  let [x, y] = await at('MODE S1');
   await page.mouse.click(x, y);
   check('click S1 on the MODE knob: mode S1 (button 36 only)', await page.evaluate(() => { const t = window.demo.active().throttle.state; return t.controls.mode === 'S1' && t.buttons.has(36) && !t.buttons.has(34); }));
-  [x, y] = await canvasPoint('throttlePic', sld.x + sld.w / 2, sld.y + sld.h / 2);
+  [x, y] = await at('SLD');
   await page.mouse.click(x, y);
   check('click SLD: the slide switch goes right (button 33 latched)', await page.evaluate(() => window.demo.active().throttle.state.controls.slide === 'right'));
-  [x, y] = await canvasPoint('throttlePic', tgl.x + tgl.w / 2, tgl.y + tgl.h * 0.8);
+  [x, y] = await at('TGL2', 0.5, 0.8);
   await page.mouse.click(x, y);
   check('click TGL2 down: it stays down (button 15)', await page.evaluate(() => window.demo.active().throttle.state.controls.toggles.TGL2 === 'down'));
-  [x, y] = await canvasPoint('throttlePic', thumb.x, thumb.y);
+  for (const [id, up, down] of [['SW1/SW2', 6, 7], ['SW3/SW4', 8, 9], ['SW5/SW6', 10, 11]]) {
+    for (const [fy, n] of [[0.25, up], [0.75, down]]) {
+      [x, y] = await at(id, 0.5, fy);
+      await page.mouse.move(x, y); await page.mouse.down(); await frame();
+      const held = await page.evaluate(() => [...window.demo.active().throttle.state.buttons]);
+      await page.mouse.up(); await frame();
+      check(`rocker ${id} ${fy < 0.5 ? 'up' : 'down'}: button ${n} while held, released after`, held.includes(n) && !(await page.evaluate((n) => window.demo.active().throttle.state.buttons.has(n), n)));
+    }
+  }
+  [x, y] = await at('thumb');
   await page.mouse.click(x, y);
-  [x, y] = await canvasPoint('throttlePic', h3.x, h3.y - 13);
+  [x, y] = await at('H3', 0.5, 0.2);
   await page.mouse.move(x, y); await page.mouse.down(); await frame();
   check('hold hat H3 up: button 20, shown as H3 up', await page.evaluate(() => window.demo.active().throttle.state.controls.hats.H3 === 'up'));
-  await shot({ path: `${out}/1440-throttle-controls.png` });
   await page.mouse.up();
+  [x, y] = await at('F');
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y, { steps: 4 }); await page.mouse.up();
+  check('drag dial F to the right: it turns clockwise (Z rises)', await page.evaluate(() => window.demo.active().throttle.state.raw.Z > 100));
+  [x, y] = await at('lock');
+  await page.mouse.click(x, y);
   const tl = await logText();
-  check('log names throttle buttons from the map', tl.includes('button 32 (thumb stick pressed down) pressed') && tl.includes('MODE knob S1') && tl.includes('SLD switch right') && tl.includes('button 20 (hat H3 up) pressed'), tl.split('\n').slice(-4).join(' | '));
+  check('log names throttle buttons from the map', tl.includes('button 32 (thumb stick pressed down) pressed') && tl.includes('MODE knob S1') && tl.includes('SLD switch right') && tl.includes('button 20 (hat H3 up) pressed') && tl.includes('button 7 (SW2) pressed'), tl.split('\n').slice(-4).join(' | '));
+  check('clicking the lock explains it is not read by the computer', tl.includes("lever lock is a mechanical part the computer can't read"));
+  check('link levers tooltip names the lock', (await page.getAttribute('label:has(#linkLevers)', 'title')).includes('lever lock'));
+  await shot({ path: `${out}/1440-throttle-controls.png` });
+}
+// the printed scale: drive the pretend throttle to the back stop, mark 50 and the forward stop; the readout (state) and
+// the drawn notch (canvas pixels) must sit beside the matching drawn mark, for both levers and with link levers on
+{
+  for (const [raw, pos, mark, power] of [[1023, 13, 13, 0], [679, 50, 50, 0.425], [11, 111, 100, 1]]) {
+    for (const linked of [false, true]) {
+      const r = await page.evaluate(async ({ raw, linked }) => {
+        const t = window.demo.pretendBus.throttle, part = window.demo.active().throttle;
+        document.getElementById('linkLevers').checked = linked; document.getElementById('linkLevers').dispatchEvent(new Event('change'));
+        t.set(linked ? { X: raw, Y: 1023 } : { X: raw, Y: raw });
+        window.demo.tick(0.05);
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        const m = await import('./demo/throttle-picture.js');
+        const g = document.getElementById('throttlePic').getContext('2d');
+        const yellow = (x, y) => { const d = g.getImageData(Math.round(x), Math.round(y), 1, 1).data; return d[0] > 200 && d[1] > 160 && d[2] < 140; };
+        const grips = m.throttleSpots({ levers: part.state.levers }).filter((s) => s.kind === 'grip');
+        const ys = Object.fromEntries(grips.map((s) => [s.lever, s.y + s.notch]));
+        return { levers: part.state.levers, ys, want: m.scaleY(part.state.levers.left.pos),
+          leftNotch: yellow(118.5, ys.left), rightNotch: yellow(137.5, ys.right), off: yellow(118.5, ys.left + 7) };
+      }, { raw, linked });
+      const L = r.levers.left, R = r.levers.right;
+      check(`raw ${raw}${linked ? ' (link levers)' : ''}: mark ${mark}, power ${Math.round(power * 100)}%, both notches drawn at that mark`,
+        Math.abs(L.mark - mark) <= 2 && Math.abs(L.power - power) < 0.02 && R.pos === L.pos && Math.abs(r.ys.left - r.want) < 1.5 && Math.abs(r.ys.right - r.want) < 1.5 && r.leftNotch && r.rightNotch && !r.off,
+        JSON.stringify({ mark: L.mark, power: L.power, right: R.pos, ys: r.ys, want: r.want, px: [r.leftNotch, r.rightNotch, r.off] }));
+    }
+  }
+  await page.evaluate(() => { const b = document.getElementById('linkLevers'); b.checked = false; b.dispatchEvent(new Event('change')); });
+}
+// close crops of the throttle picture in set states (through the pretend throttle)
+{
+  const set = (fn) => page.evaluate(fn);
+  const crop = async (name) => { await frame(); await page.locator('#throttlePic').screenshot({ path: `${out}/throttle-${name}.png` }); };
+  const rest = () => { const t = window.demo.pretendBus.throttle; for (const n of t.buttons) if (n !== 34) t.release(n); t.mode('M1'); t.set({ X: 1023, Y: 1023, Z: 0, Rz: 0, Dial: 0, Slider: 0, Rx: 127, Ry: 127 }); };
+  await set(rest); await crop('rest');
+  await set(() => window.demo.pretendBus.throttle.set({ X: 679, Y: 40 })); await crop('levers-50-extra1');
+  await set(() => window.demo.pretendBus.throttle.set({ X: 11, Y: 129 })); await crop('levers-front-100');
+  await set(() => window.demo.pretendBus.throttle.set({ X: 1023, Y: 1023 }));
+  await set(() => { const t = window.demo.pretendBus.throttle; t.press(2); t.press(3); t.set({ Z: 130, Rz: 130 }); }); await crop('dials-pressed-130');
+  check('dials F and G pressed at 130: shown pressed, turn reads 51%', await page.evaluate(() => { const d = window.demo.active().throttle.state.dials; return d.F.pressed && d.G.pressed && d.F.line1 === 'F: 51%' && d.G.line1 === 'G: 51%'; }));
+  await set(() => { const t = window.demo.pretendBus.throttle; t.release(2); t.release(3); t.set({ Z: 0, Rz: 0 }); });
+  await set(() => { const t = window.demo.pretendBus.throttle; for (const n of [6, 8, 10]) t.press(n); }); await crop('rockers-up');
+  check('rocker ups lit together: SW1, SW3, SW5', await page.evaluate(() => { const c = window.demo.active().throttle.state.controls.switches; return c.SW1 && c.SW3 && c.SW5 && !c.SW2; }));
+  await set(() => { const t = window.demo.pretendBus.throttle; for (const n of [6, 8, 10]) t.release(n); for (const n of [7, 9, 11]) t.press(n); }); await crop('rockers-down');
+  await set(() => { const t = window.demo.pretendBus.throttle; for (const n of [7, 9, 11]) t.release(n); t.set({ Z: 0, Rz: 0, Dial: 0, Slider: 0 }); }); await crop('dials-0');
+  check('dial readouts at 0', await page.evaluate(() => window.demo.active().throttle.state.raw.Z === 0));
+  await set(() => window.demo.pretendBus.throttle.set({ Z: 255, Rz: 255, Dial: 255, Slider: 255 })); await crop('dials-255');
+  await set(() => window.demo.pretendBus.throttle.set({ Z: 182, Rz: 64 })); await crop('dials-mid');
+  await set(() => { const t = window.demo.pretendBus.throttle; t.set({ Z: 0, Rz: 0, Dial: 0, Slider: 0 }); t.slide('right'); }); await crop('sld-on');
+  await set(() => { window.demo.pretendBus.throttle.mode('S1'); });     // the Copy report check below expects S1 and SLD right
 }
 
 // click buttons and the hat on the picture
 await page.check('#logAxes');
-const [bx, by] = await gripSpot(0, 220);
+const [bx, by] = await gripSpot(52, 206);   // silver button A
 await page.mouse.click(bx, by);
 await frame();
 let log = await logText();
-check('click button 2 on the picture: logged with its byte and bit', log.includes('pretend stick: button 2 pressed  (byte 6 bit 1)') && log.includes('button 2 released (byte 6 bit 1)'), log.split('\n').slice(-3).join(' | '));
+check('click button 2 on the picture: logged with its byte and bit', log.includes('pretend stick: button 2 (A (silver button)) pressed  (byte 6 bit 1)') && log.includes('button 2 (A (silver button)) released (byte 6 bit 1)'), log.split('\n').slice(-3).join(' | '));
 check('the last change names the bit', (await page.textContent('#changeStick')).includes('button 2: byte 6 bit 1'));
 check('the changed byte is highlighted', (await page.innerHTML('#rawStick')).includes('<span title="byte 6" class="hot">'));
-const [hx, hy] = await gripSpot(0, 186 + 12);
+const [hx, hy] = await gripSpot(44, 164 + 9);   // the POV hat, upper part
 await page.mouse.move(hx, hy); await page.mouse.down(); await frame();
-check('press the hat up', await page.evaluate(() => window.demo.active().stick.state.hat === 'up'));
+check('press the POV hat up', await page.evaluate(() => window.demo.active().stick.state.hat === 'up'));
 check('the hat is not a numbered button: no chip lights', await page.evaluate(() => document.querySelectorAll('#chipsStick .chip.on').length === 0));
 await page.mouse.up();
+{
+  const [x, y] = await gripSpot(18 + 13, 200);      // hat H1, right element
+  await page.mouse.move(x, y); await page.mouse.down(); await frame();
+  check('press hat H1 right on the picture: button 8, logged by name', await page.evaluate(() => window.demo.active().stick.state.buttons.has(8)) && (await logText()).includes('button 8 (hat H1 right) pressed'));
+  await page.mouse.up();
+  const [x2, y2] = await gripSpot(6, 150 + 11);     // hat H2, up element (grip y points up)
+  await page.mouse.click(x2, y2);
+  check('click hat H2 up: button 11', (await logText()).includes('button 11 (hat H2 up) pressed'));
+}
+await page.evaluate(() => { window.demo.pretendBus.stick.press(8); window.demo.pretendBus.stick.hat('down-left'); });
+await frame();
+await page.locator('#stickPic').screenshot({ path: `${out}/stick-h1-right-pov-down-left.png` });
+await page.evaluate(() => { window.demo.pretendBus.stick.release(8); window.demo.pretendBus.stick.hat('center'); });
 await page.evaluate(() => window.demo.pretendBus.stick.press(17)); await frame();
 check('chip 17 lit while held', await page.evaluate(() => document.querySelector('#chipsStick .chip:nth-child(17)').classList.contains('on')));
 await page.evaluate(() => window.demo.pretendBus.stick.release(17));
@@ -174,7 +253,7 @@ let after = (await logText()).split('\n');
 check('jitter: no axis log lines, no real changes counted', after.length - before <= 2 && jitter.significant <= 1, JSON.stringify({ lines: after.length - before, ...jitter }));
 await page.evaluate(() => { window.demo.pretendBus.stick.click(3); window.demo.pretendBus.stick.set({ X: 50000 }); });
 log = await logText();
-check('a button press and a real move still log', log.includes('button 3 pressed') && /roll 0\.\d+ \(raw X 50000\)/.test(log));
+check('a button press and a real move still log', log.includes('button 3 (B (silver button, right side)) pressed') && /roll 0\.\d+ \(raw X 50000\)/.test(log));
 await page.evaluate(() => window.demo.pretendBus.stick.set({ X: 32768 }));
 await page.uncheck('#logAxes');
 
@@ -195,7 +274,7 @@ await page.click('#labelButtons');
 check('label mode replaces the tools row', await page.isVisible('#labelBar') && !(await page.isVisible('#toolsRow')));
 await page.evaluate(() => window.demo.pretendBus.stick.click(5));
 await page.waitForSelector('#labelInput:not([hidden])');
-check('label step shows the button and its bits, hint only as a placeholder', (await page.textContent('#labelText')) === 'stick button 5 (byte 6 bit 4). Name it:' && (await page.getAttribute('#labelInput', 'placeholder')).startsWith('maybe: pinkie'));
+check('label step shows the button, its known name and its bits', (await page.textContent('#labelText')) === 'stick button 5 (D (pinky button)) (byte 6 bit 4). Name it:' && (await page.getAttribute('#labelInput', 'placeholder')) === 'known as: D (pinky button)');
 await page.fill('#labelInput', 'pinkie switch');
 await page.click('#labelSave');
 await render(1);
@@ -203,11 +282,11 @@ await shot({ path: `${out}/1440-label.png` });
 await page.click('#labelDone');
 check('label saved in this browser and shown', await page.evaluate(() => JSON.parse(localStorage.getItem('avioweave-hotas:labels:stick'))[5] === 'pinkie switch' && window.demo.active().stick.buttonName(5) === 'button 5 (pinkie switch)'));
 await page.click('.tab[data-tab="buttonsTab"]');
-check('Buttons tab lists every button with its bits, your name and the maybe', await page.evaluate(() => {
+check('Buttons tab lists every button with its bits, your name and its known name', await page.evaluate(() => {
   const rows = [...document.querySelectorAll('#buttonRows tr')];
   const r5 = rows.find((r) => r.cells[0].textContent === 'stick' && r.cells[1].textContent === '5');
   const t33 = rows.find((r) => r.cells[0].textContent === 'throttle' && r.cells[1].textContent === '33');
-  return rows.length === 17 + 36 && r5.cells[2].textContent === 'byte 6 bit 4' && r5.querySelector('input').value === 'pinkie switch' && r5.cells[4].textContent.includes('maybe: pinkie') && t33.cells[4].textContent === 'SLD slide switch right (on)' && t33.cells[2].textContent === 'byte 6 bit 4';
+  return rows.length === 17 + 36 && r5.cells[2].textContent === 'byte 6 bit 4' && r5.querySelector('input').value === 'pinkie switch' && r5.cells[4].textContent === 'D (pinky button)' && t33.cells[4].textContent === 'SLD slide switch right (on)' && t33.cells[2].textContent === 'byte 6 bit 4';
 }));
 await shot({ path: `${out}/1440-buttons-tab.png` });
 await page.click('.tab[data-tab="logTab"]');
@@ -238,16 +317,17 @@ await page.waitForFunction(() => window.demo.calibration?.state.hint, null, { ti
 check('10 s with no real movement: hint', (await page.textContent('#calHint')).includes('Nothing has moved for 10 seconds'));
 await page.click('#calCancel');
 
-// Throttle calibration: 17 auto-advancing steps (levers, dials, thumb stick, RTY3 / RTY4)
+// Throttle calibration: 18 auto-advancing steps (thumb stick rest, dial rest, levers, dials, thumb stick, RTY3 / RTY4)
 await page.click('#calibrateThrottle');
-const tsteps = [{}, { X: 11 }, { X: 1023 }, { Y: 7 }, { Y: 1023 }, { Z: 255 }, { Z: 0 }, { Rz: 255 }, { Rz: 0 }, { Rx: 255 }, { Rx: 0 }, { Ry: 0 }, { Ry: 255 }, { Dial: 255 }, { Dial: 0 }, { Slider: 255 }, { Slider: 0 }];
+const tsteps = [{}, {}, { X: 11 }, { X: 1023 }, { Y: 7 }, { Y: 1023 }, { Z: 255 }, { Z: 0 }, { Rz: 255 }, { Rz: 0 }, { Rx: 255 }, { Rx: 0 }, { Ry: 0 }, { Ry: 255 }, { Dial: 255 }, { Dial: 0 }, { Slider: 255 }, { Slider: 0 }];
 for (const [i, st] of tsteps.entries()) {
-  if (i === 1) { await render(1); await shot({ path: `${out}/1440-throttle-calibration.png` }); }
+  if (i === 2) { await render(1); await shot({ path: `${out}/1440-throttle-calibration.png` }); }
   await page.evaluate((st) => window.demo.pretendBus.throttle.set({ X: 1023, Y: 1023, Z: 0, Rz: 0, Rx: 127, Ry: 127, Dial: 0, Slider: 0, ...st }), st);
   await page.waitForFunction((i) => !window.demo.calibration || window.demo.calibration.state.index > i, i, { timeout: 8000, polling: 50 }).catch(() => {});
 }
 await page.waitForFunction(() => !window.demo.calibration, null, { timeout: 5000 }).catch(() => {});
 const tcal = await page.evaluate(() => JSON.parse(JSON.stringify(window.demo.active().throttle.calibration)));
+check('throttle calibration leaves "springs back" off when it can\'t tell (dials rested at an end)', await page.evaluate(() => !document.getElementById('springF').checked && !document.getElementById('springG').checked && window.demo.active().throttle.state.dials.F.springs === false));
 check('throttle calibration finished by itself: levers forward = full power', tcal.X.min === 11 && tcal.X.invert === true && tcal.Y.min === 7 && tcal.Y.invert === true && tcal.Rx.center === 127, JSON.stringify(tcal.X));
 
 // 1280x700
@@ -273,9 +353,9 @@ await page.evaluate(() => { window.demo.bus.stick.set({ X: 65535 }); window.demo
 for (let i = 0; i < 6; i++) await page.evaluate(() => window.demo.tick(0.25));
 check('the connected stick flies the airplane', (await named()).roll === 1 && await page.evaluate(() => window.demo.plane.rpm > 2000));
 await page.evaluate(() => window.demo.bus.stick.set({ X: 32768 })); await frame();
-const [rx, ry] = await gripSpot(0, 220);
+const [rx, ry] = await gripSpot(52, 206);
 await page.mouse.click(rx, ry);
-check('with ?mock=1 the picture drives the connected pretend stick through the library', (await logText()).includes('stick: button 2 pressed'));
+check('with ?mock=1 the picture drives the connected pretend stick through the library', (await logText()).includes('stick: button 2 (A (silver button)) pressed'));
 await page.evaluate(() => window.demo.bus.stick.unplug()); await frame();
 check('unplug -> back to the pretend stick', await page.evaluate(() => window.demo.active().stick === window.demo.pretend.stick));
 await page.evaluate(() => window.demo.bus.stick.plugIn());

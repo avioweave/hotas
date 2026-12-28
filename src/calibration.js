@@ -41,15 +41,17 @@ export const STICK_CAL_STEPS = [
  */
 export const THROTTLE_CAL_STEPS = [
   { id: 'center', text: 'Let go of the thumb stick on the right lever so it rests in the middle, and keep still' },
+  // where dials F and G rest; a step after each dial's turns checks whether it went back there (checkSpring)
+  { id: 'dialRest', rest: ['Z', 'Rz'], text: 'Let go of dials F and G (on the right lever) so they rest, and keep still' },
   { id: 'leftForward', axis: 'X', first: true, low: false, expect: 'min', text: 'Push the LEFT lever all the way FORWARD (full power) and hold it there' },
   { id: 'leftBack', axis: 'X', pairOf: 'leftForward', text: 'Pull the LEFT lever all the way BACK (idle) and hold it there' },
   { id: 'rightForward', axis: 'Y', first: true, low: false, expect: 'min', text: 'Push the RIGHT lever all the way FORWARD and hold it there' },
   { id: 'rightBack', axis: 'Y', pairOf: 'rightForward', text: 'Pull the RIGHT lever all the way BACK and hold it there' },
   { id: 'dialFCw', axis: 'Z', first: true, low: false, expect: 'max', text: 'Turn dial F (top of the right lever) all the way CLOCKWISE and hold' },
   { id: 'dialFCcw', axis: 'Z', pairOf: 'dialFCw', text: 'Turn dial F all the way COUNTER-CLOCKWISE and hold' },
-  { id: 'dialGCw', axis: 'Rz', first: true, low: false, expect: 'max', text: 'Turn dial G (lower on the right lever) all the way CLOCKWISE and hold' },
+  { id: 'dialGCw', axis: 'Rz', first: true, low: false, expect: 'max', checkSpring: 'Z', text: 'Turn dial G (lower on the right lever) all the way CLOCKWISE and hold' },
   { id: 'dialGCcw', axis: 'Rz', pairOf: 'dialGCw', text: 'Turn dial G all the way COUNTER-CLOCKWISE and hold' },
-  { id: 'thumbPush', axis: 'Rx', first: true, low: false, expect: 'max', text: 'PUSH the thumb stick all the way forward and hold it there' },
+  { id: 'thumbPush', axis: 'Rx', first: true, low: false, expect: 'max', checkSpring: 'Rz', text: 'PUSH the thumb stick all the way forward and hold it there' },
   { id: 'thumbPull', axis: 'Rx', pairOf: 'thumbPush', text: 'PULL the thumb stick all the way back and hold it there' },
   { id: 'thumbUp', axis: 'Ry', first: true, low: true, expect: 'min', text: 'Push the thumb stick all the way UP and hold it there' },
   { id: 'thumbDown', axis: 'Ry', pairOf: 'thumbUp', text: 'Push the thumb stick all the way DOWN and hold it there' },
@@ -95,6 +97,7 @@ export function createCalibration(options = {}) {
     return first ? (first.end === 'min' ? 'max' : 'min') : null;
   };
   const inPlace = (step, r) => {
+    if (step.rest) return true;                                     // any steady position: where the dials rest
     if (step.id === 'center') return centerAxes.every((a) => r[a] == null || Math.abs(r[a] - (o.ranges[a][0] + o.ranges[a][1]) / 2) <= o.centerZone * span(a));
     const end = endOf(step.axis, r[step.axis]);
     if (!end) return false;
@@ -122,6 +125,17 @@ export function createCalibration(options = {}) {
     return out;
   }
 
+  /** Dials F (Z) and G (Rz): { Z: { rest, springs? }, Rz: ... } from the rest step and the spring checks. */
+  function dials() {
+    const out = {};
+    for (const a of ['Z', 'Rz']) {
+      const rest = record.dialRest?.values[a], sp = record[`spring${a}`];
+      if (rest == null && !sp) continue;
+      out[a] = { ...(rest != null ? { rest } : {}), ...(sp ? { springs: sp.springs } : {}) };
+    }
+    return out;
+  }
+
   function state() {
     const step = steps[index];
     const holding = hold ? Math.min(1, (lastT - hold.since) / o.holdMs) : 0;
@@ -129,7 +143,7 @@ export function createCalibration(options = {}) {
     return {
       index, step: step?.id ?? null, axis: step?.axis ?? null, count: steps.length, text: step?.text ?? '', holding, done, cancelled,
       hint: idle ? `Nothing has moved for ${Math.round(o.idleMs / 1000)} seconds. ${step.text}, or press Skip.` : '',
-      recorded: JSON.parse(JSON.stringify(record)), result: done ? result() : null,
+      recorded: JSON.parse(JSON.stringify(record)), result: done ? result() : null, dials: done ? dials() : null,
     };
   }
 
@@ -151,7 +165,15 @@ export function createCalibration(options = {}) {
       }
       hold.n++;
       if (t - hold.since >= o.holdMs) {
-        if (step.id === 'center') record.center = { values: Object.fromEntries(centerAxes.filter((a) => hold.sum[a] != null).map((a) => [a, Math.round(hold.sum[a] / hold.n)])) };
+        if (step.checkSpring && record.dialRest?.values[step.checkSpring] != null && raw[step.checkSpring] != null) {
+          // a step later, is the dial back at its resting point (springs) or still where it was turned (stays)?
+          const a = step.checkSpring, near = Math.max(band(a) * 2, 0.06 * span(a)), rest = record.dialRest.values[a];
+          const ends = steps.filter((x) => x.axis === a).map((x) => record[x.id]?.value).filter((x) => x != null);
+          // if the dial rested at one of its ends, "back at rest" and "left at that end" look the same: don't guess
+          if (!ends.some((e) => Math.abs(e - rest) <= near)) record[`spring${a}`] = { springs: Math.abs(raw[a] - rest) <= near };
+        }
+        if (step.rest) record.dialRest = { values: Object.fromEntries(step.rest.filter((a) => hold.sum[a] != null).map((a) => [a, Math.round(hold.sum[a] / hold.n)])) };
+        else if (step.id === 'center') record.center = { values: Object.fromEntries(centerAxes.filter((a) => hold.sum[a] != null).map((a) => [a, Math.round(hold.sum[a] / hold.n)])) };
         else {
           const end = endOf(step.axis, raw[step.axis]);
           // the stop is the furthest value seen while holding (jitter can only make it a little generous)

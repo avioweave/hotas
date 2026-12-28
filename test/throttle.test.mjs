@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   Hotas, createMockHotas, throttleControls, normalizeAxis, normCalibration, createCalibration, THROTTLE_CAL_STEPS,
   THROTTLE_DEFAULT_CALIBRATION, THROTTLE_BUTTONS, THROTTLE_BUTTON_BY_NUMBER, THROTTLE_HATS, THROTTLE_AXES,
-  inputLayout, decodeReport, throttleCollections, writeBits,
+  inputLayout, decodeReport, throttleCollections, writeBits, dialReading, leverScale, scalePosition, rawForPosition,
 } from '../src/index.js';
 
 const lever = (axis) => normCalibration(THROTTLE_DEFAULT_CALIBRATION[axis], [0, 1023], false);
@@ -95,10 +95,14 @@ test('throttle calibration: both levers, both dials, the thumb stick, RTY3 / RTY
   let t = 0, s;
   const hold = (raw) => { for (let k = 0; k < 32; k++, t += 20) s = cal.update({ ...rest, ...raw }, t); };
   hold({});                                           // levers resting at idle: the center step only checks the thumb stick
+  assert.equal(s.step, 'dialRest');
+  hold({ Z: 130, Rz: 126 });                          // dials F and G at rest (any steady place)
   assert.equal(s.step, 'leftForward');
   hold({});
   assert.equal(s.step, 'leftForward', 'a lever resting at the idle stop is not taken for forward');
-  for (const raw of [{ X: 11 }, { X: 1023 }, { Y: 7 }, { Y: 1023 }, { Z: 255 }, { Z: 0 }, { Rz: 254 }, { Rz: 1 }, { Rx: 255 }, { Rx: 0 }, { Ry: 0 }, { Ry: 255 }, { Dial: 255 }, { Dial: 0 }, { Slider: 255 }, { Slider: 0 }]) hold(raw);
+  // F springs back to 130 after its turns (checked during G's first step); G stays at 1 where it was left
+  const F = { Z: 130 };
+  for (const raw of [{ X: 11 }, { X: 1023 }, { Y: 7 }, { Y: 1023 }, { Z: 255 }, { Z: 0 }, { ...F, Rz: 254 }, { ...F, Rz: 1 }, { ...F, Rz: 1, Rx: 255 }, { ...F, Rz: 1, Rx: 0 }, { ...F, Rz: 1, Ry: 0 }, { ...F, Rz: 1, Ry: 255 }, { ...F, Rz: 1, Dial: 255 }, { ...F, Rz: 1, Dial: 0 }, { ...F, Rz: 1, Slider: 255 }, { ...F, Rz: 1, Slider: 0 }]) hold(raw);
   assert.equal(s.done, true);
   assert.deepEqual(s.result.X, { min: 11, max: 1023, invert: true });
   assert.deepEqual(s.result.Y, { min: 7, max: 1023, invert: true });
@@ -106,4 +110,102 @@ test('throttle calibration: both levers, both dials, the thumb stick, RTY3 / RTY
   assert.deepEqual(s.result.Rx, { max: 255, min: 0, center: 127, invert: false });
   assert.deepEqual(s.result.Ry, { min: 0, max: 255, center: 127, invert: false });
   assert.equal(s.result.Dial.invert, false);
+  assert.deepEqual(s.dials, { Z: { rest: 130, springs: true }, Rz: { rest: 126, springs: false } }, 'rest recorded; F springs back, G stays where left');
+});
+
+test('dials F and G read 0-100% (they stay where turned); the press is reported on its own', async () => {
+  const bus = createMockHotas({ stick: false });
+  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  bus.throttle.set({ Z: 130, Rz: 130 });
+  bus.throttle.press(2); bus.throttle.press(3);
+  const d = t.state.dials;
+  assert.equal(d.F.pressed, true); assert.equal(d.G.pressed, true);
+  assert.equal(d.F.text, 'F: 51% (turned clockwise)', 'pressing does not change the turn reading');
+  assert.equal(d.G.line1, 'G: 51%');
+  bus.throttle.release(2);
+  assert.equal(t.state.dials.F.pressed, false, 'the press is its own reading');
+  bus.throttle.set({ Z: 0 });
+  assert.equal(t.state.dials.F.text, 'F: 0% (not turned)');
+  bus.throttle.set({ Z: 255 });
+  assert.equal(t.state.dials.F.text, 'F: 100% (fully clockwise)');
+  // option, for a dial that springs back: an offset from its resting point
+  t.setDial('Z', { springs: true, rest: 128 });
+  bus.throttle.set({ Z: 130 });
+  assert.equal(t.state.dials.F.text, 'F: centered');
+  bus.throttle.set({ Z: 179 });
+  assert.equal(t.state.dials.F.text, 'F: +40% clockwise');
+  bus.throttle.set({ Z: 96 });
+  assert.equal(t.state.dials.F.text, 'F: −25% counter-clockwise');
+  assert.throws(() => t.setDial('Dial', {}), /no spring-back dial Dial/);
+});
+
+test('dial rest (springs option) = the value seen at connect, or 128 before anything is seen', async () => {
+  const bus = createMockHotas({ stick: false, throttleOptions: { rest: { X: 1023, Y: 1023, Rx: 127, Ry: 127, Z: 140, Rz: 120, Dial: 0, Slider: 0 } } });
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, throttle: { dials: { Z: { springs: true }, Rz: { springs: true } } } }).connect();
+  assert.equal(t.state.dials.F.rest, 128, 'nothing seen yet');
+  bus.throttle.send();
+  assert.deepEqual([t.state.dials.F.rest, t.state.dials.G.rest], [140, 120]);
+  assert.equal(t.state.dials.F.text, 'F: centered');
+  assert.equal(dialReading('G', null).text, 'G: ?');
+});
+
+test('the printed scale: each measured point gives its mark (±2) and power', () => {
+  // raw counts worked back from what v0.1.0 showed at each printed mark (see src/lever-scale.js)
+  const v010raw = (pct) => 1023 * (0.02 + 0.96 * (1 - pct / 100));
+  const cases = [
+    { raw: 1023, mark: 13, power: 0, extra: 0, line: 0 },             // fully back: about mark 13
+    { raw: v010raw(33), mark: 50, power: (50 - 13) / 87, extra: 0, line: 0 },
+    { raw: v010raw(89), mark: 100, power: 1, extra: 0, line: 0 },
+    { raw: v010raw(98), mark: 100, power: 1, line: 1 },               // the extra zone, 1st line
+    { raw: 11, mark: 100, power: 1, extra: 1, line: 2 },              // the forward stop, 2nd line
+  ];
+  for (const c of cases) {
+    const l = leverScale(c.raw);
+    assert.ok(Math.abs(l.mark - c.mark) <= 2, `raw ${Math.round(c.raw)}: mark ${l.mark}, expected ${c.mark}`);
+    assert.ok(Math.abs(l.power - c.power) <= 0.03, `raw ${Math.round(c.raw)}: power ${l.power}, expected ${c.power}`);
+    if (c.extra != null) assert.ok(Math.abs(l.extra - c.extra) <= 0.05, `raw ${Math.round(c.raw)}: extra ${l.extra}`);
+    assert.equal(l.extraLine, c.line, `raw ${Math.round(c.raw)}: extra line`);
+  }
+  assert.equal(leverScale(679).markText, 'Mark: 50 on the throttle scale');
+  assert.equal(leverScale(1023).powerText, 'Power: 0%');
+  assert.equal(leverScale(129).powerText, 'Power: 100%');
+  assert.equal(leverScale(40).powerText, 'Power: 100% + extra (1st line)');
+  assert.equal(leverScale(7).powerText, 'Power: 100% + extra (2nd line)', 'the right lever rests further forward: clamped to the stop');
+  assert.equal(leverScale(2000).mark, 13, 'clamped at the back stop');
+  for (const pos of [13, 30, 50, 75, 100, 108, 111]) assert.ok(Math.abs(scalePosition(rawForPosition(pos)) - pos) < 0.2, `round trip ${pos}`);
+});
+
+test('state.levers and engine power follow the printed scale; link levers keeps both in step', async () => {
+  const bus = createMockHotas({ stick: false });
+  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  bus.throttle.set({ X: 679, Y: 1023 });
+  assert.equal(t.state.levers.left.mark, 50);
+  assert.equal(t.state.levers.right.mark, 13);
+  assert.ok(Math.abs(t.state.named.power - (37 / 87) / 2) < 0.01, `engine power = average of the two: ${t.state.named.power}`);
+  t.linkLevers = true;
+  assert.deepEqual(t.state.levers.right, t.state.levers.left, 'linked: the right lever reads the left one');
+  assert.ok(Math.abs(t.state.named.power - 37 / 87) < 0.01);
+  bus.throttle.set({ X: 11 });
+  assert.equal(t.state.levers.right.extraLine, 2);
+  assert.equal(t.state.named.power, 1);
+});
+
+test('RTY3 / RTY4 stay 0-100% (clockwise = 255)', async () => {
+  const bus = createMockHotas({ stick: false });
+  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  bus.throttle.set({ Dial: 255, Slider: 0 });
+  assert.equal(t.state.named.rty3, 1);
+  assert.equal(t.state.named.rty4, 0);
+  assert.deepEqual(Object.keys(t.state.dials), ['F', 'G'], 'only F and G get the rest / spring reading');
+});
+
+test('throttle calibration does not guess springs when a dial rested at one of its ends', () => {
+  const ranges = { X: [0, 1023], Y: [0, 1023], Z: [0, 255], Rx: [0, 255], Rz: [0, 255], Ry: [0, 255], Slider: [0, 255], Dial: [0, 255] };
+  const cal = createCalibration({ steps: THROTTLE_CAL_STEPS, ranges, centered: ['Rx', 'Ry'] });
+  const rest = { X: 1023, Y: 1023, Z: 0, Rz: 0, Rx: 127, Ry: 127, Slider: 0, Dial: 0 };
+  let t = 0, s;
+  const hold = (raw) => { for (let k = 0; k < 32; k++, t += 20) s = cal.update({ ...rest, ...raw }, t); };
+  for (const raw of [{}, {}, { X: 11 }, { X: 1023 }, { Y: 7 }, { Y: 1023 }, { Z: 255 }, { Z: 0 }, { Rz: 254 }, { Rz: 1 }, { Rx: 255 }, { Rx: 0 }, { Ry: 0 }, { Ry: 255 }, { Dial: 255 }, { Dial: 0 }, { Slider: 255 }, { Slider: 0 }]) hold(raw);
+  assert.equal(s.done, true);
+  assert.deepEqual(s.dials, { Z: { rest: 0 }, Rz: { rest: 0 } }, 'rest recorded, springs left undecided');
 });

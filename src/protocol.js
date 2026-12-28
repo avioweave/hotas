@@ -63,21 +63,29 @@ export const STICK_FIELDS = [
  */
 export const STICK_AXES = { roll: 'X', pitch: 'Y', twist: 'Rz', thumbX: 'Rx', thumbY: 'Ry' };
 
-// HINT ONLY, not confirmed on the real stick. Several public button charts for this stick (see README "Sources")
-// agree on this order. The library names buttons by NUMBER; these words are shown only as "maybe" hints next to the
-// number until the owner labels the buttons (demo: Label buttons).
-export const STICK_BUTTON_HINTS = {
-  1: 'trigger (front of the grip)',
-  2: 'top button (above the hat)',
-  3: 'side button (right side of the head)',
-  4: 'thumb stick pressed in',
-  5: 'pinkie button (low on the back)',
-  6: 'pinkie lever (flips out at the bottom)',
-  7: 'thumb hat 1 up', 8: 'thumb hat 1 right', 9: 'thumb hat 1 down', 10: 'thumb hat 1 left',
-  11: 'thumb hat 2 up', 12: 'thumb hat 2 right', 13: 'thumb hat 2 down', 14: 'thumb hat 2 left',
-  15: 'mode 1 (may stay held while the throttle\'s mode switch is in that place)',
-  16: 'mode 2 (same)', 17: 'mode 3 (same)',
-};
+// The stick's buttons. CONFIRMED on a real stick (control by control): 1 index-finger trigger, 2 silver button A (to
+// the right of hat H1), 3 silver button B (right side of the grip, by the index finger), 5 pinky button D, 6 pinky
+// trigger (the lower lever), 7-10 hat H1 (top right of the grip face), 11-14 hat H2 (below H1). NOT confirmed: which
+// of 7-10 / 11-14 is up, right, down or left (assumed in that order), and buttons 4 and 15-17 (their names are the
+// earlier public-chart guesses). `note` says what is still open.
+const DIR4 = ['up', 'right', 'down', 'left'];
+export const STICK_BUTTONS = [
+  { number: 1, id: 'TRIGGER', label: 'trigger (index finger)', group: 'TRIGGER' },
+  { number: 2, id: 'A', label: 'A (silver button)', group: 'A' },
+  { number: 3, id: 'B', label: 'B (silver button, right side)', group: 'B' },
+  { number: 4, id: 'THUMB_PRESS', label: 'thumb stick pressed in', group: 'THUMB', note: 'not confirmed' },
+  { number: 5, id: 'D', label: 'D (pinky button)', group: 'D' },
+  { number: 6, id: 'PINKY_TRIGGER', label: 'pinky trigger (lower lever)', group: 'PINKY_TRIGGER' },
+  ...DIR4.map((d, k) => ({ number: 7 + k, id: `H1_${d.toUpperCase()}`, label: `hat H1 ${d}`, group: 'H1', note: 'direction order not confirmed yet' })),
+  ...DIR4.map((d, k) => ({ number: 11 + k, id: `H2_${d.toUpperCase()}`, label: `hat H2 ${d}`, group: 'H2', note: 'direction order not confirmed yet' })),
+  ...[1, 2, 3].map((k) => ({ number: 14 + k, id: `MODE${k}`, label: `mode ${k}`, group: 'MODE', note: 'not confirmed' })),
+];
+export const STICK_BUTTON_BY_NUMBER = Object.fromEntries(STICK_BUTTONS.map((b) => [b.number, b]));
+export const STICK_BUTTON_BY_ID = Object.fromEntries(STICK_BUTTONS.map((b) => [b.id, b]));
+/** The stick's two 4-way hats: direction -> button number (the direction order is not confirmed yet). */
+export const STICK_HATS = { H1: { up: 7, right: 8, down: 9, left: 10 }, H2: { up: 11, right: 12, down: 13, left: 14 } };
+/** The stick buttons that are still guesses, with their guessed names (kept for older code). */
+export const STICK_BUTTON_HINTS = Object.fromEntries(STICK_BUTTONS.filter((b) => b.note === 'not confirmed').map((b) => [b.number, b.label]));
 
 // ---------------------------------------------------------------- the throttle (FACT: control map, seen on a real throttle)
 // The throttle has TWO interfaces: a vendor-defined one (page 0xFF00, input report 255, feature reports 1, 8, 9, 11;

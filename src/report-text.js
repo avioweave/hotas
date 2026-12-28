@@ -16,7 +16,8 @@ export function partReportText(p, { pretend = false } = {}) {
   } else lines.push(`Gamepad id: ${p.gamepadId || '?'}; layout: ${p.layoutNote}`);
   if (p.part === 'throttle') {
     const c = s.controls;
-    lines.push(`Levers: left ${Math.round((s.named.left ?? 0) * 100)}%, right ${Math.round((s.named.right ?? 0) * 100)}%, power ${Math.round((s.named.power ?? 0) * 100)}%${p.linkLevers ? ' (levers linked)' : ''}`);
+    lines.push(`Levers: left ${s.levers.left.markText}, ${s.levers.left.powerText}; right ${s.levers.right.markText}, ${s.levers.right.powerText}; engine power ${Math.round((s.named.power ?? 0) * 100)}%${p.linkLevers ? ' (levers linked)' : ''}`);
+    lines.push(`Dials: ${Object.values(s.dials || {}).map((d) => `${d.text}${d.pressed ? ', pressed' : ''} (raw ${d.raw ?? '?'}, rest ${d.rest}, ${d.springs ? 'springs to center' : 'stays where left'})`).join('; ')}`);
     lines.push(`Controls: mode ${c.mode ?? '?'}, SLD ${c.slide}, H3 ${c.hats.H3}, H4 ${c.hats.H4}, K1 ${c.rocker ?? '-'}, knob ${c.knob ?? '-'}, thumb pressed ${c.thumbPressed ? 'yes' : 'no'}, toggles ${Object.entries(c.toggles).map(([k, v]) => `${k} ${v ?? '-'}`).join(' ')}`);
   }
   if (p.unknownBits?.length) lines.push(`Bits the description doesn't explain: ${p.unknownBits.join(', ')}`);
@@ -25,7 +26,7 @@ export function partReportText(p, { pretend = false } = {}) {
   lines.push(`Hats: ${Object.entries(s.hats).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`);
   lines.push(`Buttons held: ${[...s.buttons].sort((a, b) => a - b).join(' ') || 'none'}`);
   const labels = Object.entries(p.labels);
-  if (p.part === 'stick') lines.push('Stick button names: by number only (not confirmed yet; label them yourself)');
+  if (p.part === 'stick') lines.push('Stick buttons: 1-3, 5, 6 and hats H1 / H2 confirmed; H1 / H2 direction order, 4 and 15-17 not confirmed (label them yourself)');
   lines.push(`Your button labels: ${labels.length ? labels.map(([n, t]) => `${n} = ${t}`).join(', ') : 'none yet'}`);
   lines.push(`Calibration: ${p.axisFields.map((f) => { const c = p.calibration[f.name]; return `${f.name} ${c.min}..${c.center}..${c.max}${c.invert ? ' flipped' : ''} dz ${c.deadzone}`; }).join('; ')}`);
   lines.push(`Movement threshold: ${p.significantPercent}% of each axis's range; smoothing: ${Object.entries(p.smoothing).map(([k, v]) => `${k} ${v} s`).join(', ') || 'none'}`);
