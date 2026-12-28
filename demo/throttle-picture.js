@@ -1,18 +1,19 @@
 // throttle-picture.js - a live, clickable drawing of the throttle, seen from the pilot's seat (not to scale), laid out
 // like the real unit as its owner described it:
-//   - LEFT LEVER: the silver knob (forward 30 / back 31) on the handle's left-side corner, with a diamond knurl on the
-//     face toward the pilot; rocker K1 (up 28 / down 29) on the BACK of the handle, drawn dashed ("behind"). No other
-//     controls.
-//   - RIGHT LEVER, face toward the pilot, from the top: dial F on the very top; dial G below it, upside down, hanging
-//     over hat H3; the SLD slide switch above button E (a parallelogram); E above the thumb stick; H3 to the right of E,
-//     H4 below H3. Triggers I and H are drawn in the middle of the right lever: their exact place was not described
-//     (they used to be drawn on the left lever, which has no other controls).
+//   - LEFT LEVER: the silver wheel (rolls up 30 / down 31) on the handle's left-side corner, drawn edge-on; rocker K1
+//     (up 28 / down 29) on the BACK of the handle, drawn dashed ("behind"); the mechanical lever lock at its lower
+//     left (the computer can't read it).
+//   - RIGHT LEVER, face toward the pilot: dials F and G as a pair hanging off the lever's right SIDE, drawn straight-on
+//     in profile: F goes straight up, tapers in at 45 degrees to a flat top; G is its mirror image below (straight
+//     down, in at 45 degrees, flat bottom) with nothing under it. Turning shows as the grooves scrolling sideways.
+//     The SLD slide switch to the left of F / G, halfway between them; E (a parallelogram) above the thumb stick; hats
+//     H3, then H4 below it, to the right of E. Trigger I behind the lever at the top left (dashed), H at the top right.
 //   - BASE, right side, top to bottom, alternating right / left: TGL4, TGL3, TGL2, TGL1 (two-way toggles), the dials
-//     RTY3 and RTY4, then three rockers: SW1 up / SW2 down, SW3 / SW4, SW5 / SW6.
-//   - BASE, bottom left: the 3-position MODE knob (M1, M2, S1; the third label is read as "S1").
-//   - BASE, bottom between the levers: the lock that holds the levers together. The computer can't read it.
-// Dials turn in the true direction: clockwise on the device = clockwise in the picture (dialAngle()), with grooves
-// that turn with the pointer. Every control lights while active. Each lever's grip slides up as it goes forward.
+//     RTY3 and RTY4.
+//   - BASE, bottom row, wider than the column above (it ends over half of SW5/6): the 3-position MODE knob (its
+//     selected position lights green, as on the unit), then the toggles SW1/SW2, SW3/SW4, SW5/SW6 (each one switch:
+//     the odd number at its top end, the even one at its bottom end), with metal guard bars between them.
+// No lights beside the switches: the real unit has none. Short labels only; the levers' readouts sit in the base.
 // Pure drawing + hit testing; every clickable area is an axis-aligned box (hitBoxes()), so hits match what is drawn
 // and the tests can prove no two areas overlap.
 import { SCALE_BACK, SCALE_END, EXTRA_LINES } from '../src/index.js';
@@ -37,8 +38,10 @@ export const SCALE_TICKS = [
 /** A lever's position on the printed scale from the view: state.levers (preferred) or a 0..1 travel fraction. */
 const leverPos = (v, lever) => v.levers?.[lever]?.pos ?? SCALE_BACK + (v[lever] ?? 0) * (SCALE_END - SCALE_BACK);
 const MODE_ANGLES = { M1: -50, M2: 0, S1: 50 };
-const PANEL = { x: 380, y: 10, w: 92, h: 460 };
-const COL = { right: 450, left: 402 };
+const PANEL = { x: 380, y: 10, w: 90, h: 322 };
+// the bottom row: MODE, then SW1/2, SW3/4, SW5/6 spread out; SW5/6 is centered under the column's right edge
+const ROW = { y: 438, mode: 50, sw: [188, 323, 458] };
+const COL = { right: 446, left: 400 };
 
 /**
  * The on-screen angle of a dial's pointer, in degrees clockwise from straight up, for a value 0..1. F, RTY3 and RTY4
@@ -48,6 +51,16 @@ const COL = { right: 450, left: 402 };
 export function dialAngle(value, upsideDown = false) {
   const v = Math.max(0, Math.min(1, value));
   return upsideDown ? 180 + 135 - v * 270 : -135 + v * 270;
+}
+
+/**
+ * How far (px) dial F's or G's grooves have scrolled sideways for a value 0..1. F turned clockwise (seen from above)
+ * moves its pilot-facing side to the left; G hangs upside down, so for the same rise in value its grooves move the
+ * other way (seen on a real throttle). F: negative = left; G: positive = right.
+ */
+export function grooveShift(value, upsideDown = false) {
+  const v = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  return (upsideDown ? 1 : -1) * v * 64;
 }
 
 /**
@@ -77,23 +90,25 @@ export function throttleSpots(v = {}) {
   });
   return [
     { kind: 'grip', id: 'left lever', lever: 'left', ...L({ x: 16, y: SCALE.top - NOTCH.left }), w: 100, h: 190, notch: NOTCH.left },
-    { kind: 'grip', id: 'right lever', lever: 'right', ...R({ x: 140, y: SCALE.top - NOTCH.right }), w: 236, h: 230, notch: NOTCH.right },
+    { kind: 'grip', id: 'right lever', lever: 'right', ...R({ x: 140, y: SCALE.top - NOTCH.right }), w: 212, h: 230, notch: NOTCH.right },
     L({ kind: 'knob', id: 'knob', up: 30, down: 31, x: 22, y: 50, w: 22, h: 38 }),          // edge-on wheel, rolls up / down
     L({ kind: 'rocker', id: 'K1', label: 'K1', up: 28, down: 29, x: 74, y: 64, w: 18, h: 36, behind: true }),
     L({ kind: 'lock', id: 'lock', x: 22, y: 196, w: 36, h: 18 }),                             // lower left of the left lever
     R({ kind: 'button', id: 'I', n: 4, label: 'I', x: 150, y: 6, w: 28, h: 18, shape: 'trigger', behind: true }),   // behind the lever
-    R({ kind: 'button', id: 'H', n: 5, label: 'H', x: 338, y: 6, w: 28, h: 18, shape: 'trigger' }),
-    R({ kind: 'dial', id: 'F', axis: 'Z', n: 2, label: 'F', x: 300, y: 52, rx: 28, ry: 11 }),
-    R({ kind: 'dial', id: 'G', axis: 'Rz', n: 3, label: 'G', x: 300, y: 104, rx: 30, ry: 11, upsideDown: true }),
-    R({ kind: 'slide', id: 'SLD', n: 33, x: 214, y: 70, w: 48, h: 16 }),
+    R({ kind: 'button', id: 'H', n: 5, label: 'H', x: 312, y: 6, w: 28, h: 18, shape: 'trigger' }),
+    // F and G hang off the lever's right side, back to back on one mount; x, y = the middle of each profile
+    R({ kind: 'dial', id: 'F', axis: 'Z', n: 2, label: 'F', x: 354, y: 60, w: 40, h: 48, profile: true }),
+    R({ kind: 'dial', id: 'G', axis: 'Rz', n: 3, label: 'G', x: 354, y: 114, w: 40, h: 48, profile: true, upsideDown: true }),
+    R({ kind: 'slide', id: 'SLD', n: 33, x: 270, y: 79, w: 48, h: 16 }),
     R({ kind: 'button', id: 'E', n: 1, label: 'E', x: 160, y: 112, w: 52, h: 22, shape: 'parallelogram' }),
     R({ kind: 'thumb', id: 'thumb', n: 32, x: 186, y: 172, r: 17 }),
-    R({ kind: 'hat4', id: 'H3', hat: 'H3', dirs: { up: 20, push: 21, down: 22, pull: 23 }, x: 300, y: 134, r: 20, tuck: 6 }),
-    R({ kind: 'hat4', id: 'H4', hat: 'H4', dirs: { up: 24, push: 25, down: 26, pull: 27 }, x: 300, y: 180, r: 20 }),
+    R({ kind: 'hat4', id: 'H3', hat: 'H3', dirs: { up: 20, push: 21, down: 22, pull: 23 }, x: 262, y: 126, r: 20 }),
+    R({ kind: 'hat4', id: 'H4', hat: 'H4', dirs: { up: 24, push: 25, down: 26, pull: 27 }, x: 262, y: 174, r: 20 }),
     ...panel,
-    // the bottom row of the base, left to right: MODE, then the three rockers at the same height
-    { kind: 'mode', id: 'MODE', x: 50, y: 440, r: 18 },
-    ...[['SW1/SW2', 6, 7, 'SW1/2'], ['SW3/SW4', 8, 9, 'SW3/4'], ['SW5/SW6', 10, 11, 'SW5/6']].map(([id, up, down, label], k) => ({ kind: 'rocker', id, label, up, down, x: 100 + k * 36, y: 423, w: 20, h: 34 })),
+    // the bottom row of the base, left to right: MODE, then the three SW toggles (momentary: they spring back)
+    { kind: 'mode', id: 'MODE', x: ROW.mode, y: ROW.y, r: 18 },
+    ...[['SW1/SW2', 6, 7, 'SW1', 'SW2'], ['SW3/SW4', 8, 9, 'SW3', 'SW4'], ['SW5/SW6', 10, 11, 'SW5', 'SW6']].map(([id, up, down, upLabel, downLabel], k) =>
+      ({ kind: 'rocker', look: 'toggle', id, upLabel, downLabel, up, down, x: ROW.sw[k] - 10, y: ROW.y - 17, w: 20, h: 34 })),
   ];
 }
 
@@ -101,10 +116,9 @@ export function throttleSpots(v = {}) {
 function boxOf(s) {
   if (s.kind === 'dial') {
     if (s.small) return { x: s.x - s.r - 2, y: s.y - s.r - 2, w: 2 * s.r + 4, h: 2 * s.r + 4 };
-    const band = 7;
-    return { x: s.x - s.rx - 2, y: s.y - s.ry - 2 - (s.upsideDown ? band : 0), w: 2 * s.rx + 4, h: 2 * s.ry + 4 + band };
+    return { x: s.x - s.w / 2 - 2, y: s.y - s.h / 2 - 2, w: s.w + 4, h: s.h + 4 };
   }
-  if (s.kind === 'hat4' || s.kind === 'thumb') { const t = s.tuck || 0; return { x: s.x - s.r - 2, y: s.y - s.r - 2 + t, w: 2 * s.r + 4, h: 2 * s.r + 4 - t }; }   // H3 sits partly under G
+  if (s.kind === 'hat4' || s.kind === 'thumb') return { x: s.x - s.r - 2, y: s.y - s.r - 2, w: 2 * s.r + 4, h: 2 * s.r + 4 };
   if (s.kind === 'mode') return { x: s.x - s.r, y: s.y - s.r, w: 2 * s.r, h: 2 * s.r };
   return { x: s.x, y: s.y, w: s.w, h: s.h };
 }
@@ -158,9 +172,9 @@ export const leverFromDrag = (pos0, y0, y) => Math.max(SCALE_BACK, Math.min(SCAL
 // ---------------------------------------------------------------- drawing
 // Uncluttered on purpose: short control labels and the levers' Mark / Power readouts only. State shows by highlight
 // or rotation; the explanations live in the page's Legend and the README.
-const LIT = '#ffd166', IDLE = '#22272e', METAL = '#9aa4ae', MUTED = '#8b949e';
-// hats first, so dial G (hanging over them) is drawn on top
-const DRAW_ORDER = { hat4: 0, dial: 2 };
+const LIT = '#ffd166', IDLE = '#22272e', METAL = '#9aa4ae', MUTED = '#8b949e', GREEN = '#3fb950';
+const READ_Y = 380;                        // the readout line in the base
+const DRAW_ORDER = { dial: 2 };
 
 /**
  * v = { left, right, power (0..1), values: { Z, Rz, Dial, Slider: 0..1, Rx, Ry: -1..1 }, levers (state.levers),
@@ -173,8 +187,14 @@ export function drawThrottle(ctx, v) {
   ctx.fillStyle = '#10161d'; ctx.fillRect(0, 0, THROTTLE_W, THROTTLE_H);
   // base: a band along the bottom and the tall right-side panel
   ctx.fillStyle = '#2a3038'; ctx.strokeStyle = '#3c444e'; ctx.lineWidth = 2;
-  rr(ctx, 8, 322, 372, 150, 14); ctx.fill(); ctx.stroke();
   rr(ctx, PANEL.x, PANEL.y, PANEL.w, PANEL.h, 12); ctx.fill(); ctx.stroke();
+  rr(ctx, 8, 322, 466, 150, 14); ctx.fill(); ctx.stroke();
+  // metal guard bars between the bottom-row switches (they keep a hand from bumping them)
+  for (const gx of [(ROW.mode + 26 + ROW.sw[0] - 10) / 2, (ROW.sw[0] + ROW.sw[1]) / 2, (ROW.sw[1] + ROW.sw[2]) / 2]) {
+    const g = ctx.createLinearGradient(gx - 4, 0, gx + 4, 0);
+    g.addColorStop(0, '#5d656e'); g.addColorStop(0.5, '#c9d1d9'); g.addColorStop(1, '#5d656e');
+    ctx.fillStyle = g; rr(ctx, gx - 4, ROW.y - 28, 8, 56, 4); ctx.fill();
+  }
   ctx.fillStyle = '#0b0f14'; rr(ctx, 60, 60, 12, 296, 6); ctx.fill(); rr(ctx, 252, 40, 12, 316, 6); ctx.fill();
   const spots = throttleSpots(v);
   // the printed scale between the grips: 0, 50, 100 labeled; the two extra-zone lines in orange
@@ -189,16 +209,16 @@ export function drawThrottle(ctx, v) {
   for (const s of spots.filter((q) => q.kind === 'grip')) drawGrip(ctx, s);
   const rest = spots.filter((q) => q.kind !== 'grip').sort((a, b) => (DRAW_ORDER[a.kind] ?? 1) - (DRAW_ORDER[b.kind] ?? 1));
   for (const s of rest) drawSpot(ctx, v, s, on);
-  // readouts in the base: each lever's printed mark and power, then the engine power
-  const X0 = 214, lv = v.levers;
+  // readouts: one line across the base, above the switch row: each lever's printed mark and power, the engine power
+  const lv = v.levers;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   for (const [i, side] of ['left', 'right'].entries()) {
-    const l = lv?.[side], y = 372 + i * 30;
-    ctx.textAlign = 'left'; ctx.fillStyle = '#c9d1d9'; ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.fillText(`${side === 'left' ? 'Left' : 'Right'}: ${!l ? '?' : l.pos > 100.5 ? 'past 100 (extra)' : `mark ${l.mark}`}`, X0, y);
-    ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = l?.extraLine || l?.extra > 0 ? '#ff8a70' : MUTED;
-    ctx.fillText(l ? l.powerText : '', X0, y + 13);
+    const l = lv?.[side], x = 20 + i * 140;
+    ctx.fillStyle = l?.extraLine || l?.extra > 0 ? '#ff8a70' : '#c9d1d9'; ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(`${side === 'left' ? 'Left' : 'Right'}: ${!l ? '?' : l.pos > 100.5 ? 'extra' : `mark ${l.mark}`}, ${l ? pct(l.power) : ''}`, x, READ_Y);
   }
-  ctx.fillStyle = LIT; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillText(`Engine power ${pct(v.power)}`, X0, 450);
+  ctx.fillStyle = LIT; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.fillText(`Engine power ${pct(v.power)}`, 300, READ_Y);
+  ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }
 
@@ -210,10 +230,12 @@ function drawGrip(ctx, s) {
   ctx.fillStyle = LIT; ctx.beginPath(); ctx.moveTo(ex - d, ny - 4); ctx.lineTo(ex + d * 5, ny); ctx.lineTo(ex - d, ny + 4); ctx.closePath(); ctx.fill();
 }
 
-/** A small lamp dot: green while the demo's binding for button n is on (v.lamps), nothing otherwise. */
-function lamp(ctx, v, n, x, y) {
-  if (!v.lamps?.[n]) return;
-  ctx.fillStyle = '#3fb950'; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
+/** A two-way toggle switch: a lever bat that sits up, down or in the middle; the pressed end lights. */
+function drawToggle(ctx, s, up, down) {
+  ctx.fillStyle = '#1b2027'; rr(ctx, s.x, s.y, s.w, s.h, 4); ctx.fill();
+  ctx.fillStyle = up ? LIT : '#444c56'; rr(ctx, s.x + 2, s.y + 2, s.w - 4, s.h / 2 - 3, 3); ctx.fill();
+  ctx.fillStyle = down ? LIT : '#444c56'; rr(ctx, s.x + 2, s.y + s.h / 2 + 1, s.w - 4, s.h / 2 - 3, 3); ctx.fill();
+  ctx.fillStyle = '#e6edf3'; rr(ctx, s.x + 5, up ? s.y + 4 : down ? s.y + s.h - 12 : s.y + s.h / 2 - 4, s.w - 10, 8, 3); ctx.fill();
 }
 
 function label(ctx, t, x, y, color = MUTED, size = 9, bold = false) {
@@ -224,17 +246,19 @@ function label(ctx, t, x, y, color = MUTED, size = 9, bold = false) {
 function drawSpot(ctx, v, s, on) {
   switch (s.kind) {
     case 'toggle': {
-      const up = on(s.up), down = on(s.down);
-      ctx.fillStyle = '#1b2027'; rr(ctx, s.x, s.y, s.w, s.h, 4); ctx.fill();
-      ctx.fillStyle = up ? LIT : '#444c56'; rr(ctx, s.x + 2, s.y + 2, s.w - 4, s.h / 2 - 3, 3); ctx.fill();
-      ctx.fillStyle = down ? LIT : '#444c56'; rr(ctx, s.x + 2, s.y + s.h / 2 + 1, s.w - 4, s.h / 2 - 3, 3); ctx.fill();
-      ctx.fillStyle = '#e6edf3'; rr(ctx, s.x + 5, up ? s.y + 4 : down ? s.y + s.h - 12 : s.y + s.h / 2 - 4, s.w - 10, 8, 3); ctx.fill();
+      drawToggle(ctx, s, on(s.up), on(s.down));
       label(ctx, s.id, s.x + s.w / 2, s.y + s.h + 8);
-      lamp(ctx, v, s.up, s.x + s.w + 4, s.y + 6);
       break;
     }
     case 'rocker': {
       const up = on(s.up), down = on(s.down);
+      if (s.look === 'toggle') {
+        // SW1/SW2 ...: one momentary toggle, drawn like the TGL switches, the odd number at the top end
+        drawToggle(ctx, s, up, down);
+        label(ctx, s.upLabel, s.x + s.w / 2, s.y - 7, up ? LIT : MUTED);
+        label(ctx, s.downLabel, s.x + s.w / 2, s.y + s.h + 8, down ? LIT : MUTED);
+        break;
+      }
       if (s.behind) ctx.setLineDash([3, 3]);
       ctx.strokeStyle = s.behind ? MUTED : '#c9d1d9'; ctx.lineWidth = 1.5;
       ctx.fillStyle = s.behind ? 'rgba(27,32,39,0.4)' : '#1b2027'; rr(ctx, s.x, s.y, s.w, s.h, 6); ctx.fill(); ctx.stroke();
@@ -243,7 +267,6 @@ function drawSpot(ctx, v, s, on) {
       ctx.fillStyle = up ? LIT : s.behind ? 'rgba(68,76,86,0.5)' : '#444c56'; rr(ctx, s.x + 3, s.y + 3, s.w - 6, s.h / 2 - 4, 4); ctx.fill();
       ctx.fillStyle = down ? LIT : s.behind ? 'rgba(68,76,86,0.5)' : '#444c56'; rr(ctx, s.x + 3, s.y + s.h / 2 + 1, s.w - 6, s.h / 2 - 4, 4); ctx.fill();
       label(ctx, s.label || s.id, s.x + s.w / 2, s.y + s.h + 8);
-      lamp(ctx, v, s.up, s.x + s.w + 4, s.y + 7); lamp(ctx, v, s.down, s.x + s.w + 4, s.y + s.h - 7);
       break;
     }
     case 'knob': drawKnob(ctx, v, s, on(s.up), on(s.down)); break;
@@ -286,10 +309,16 @@ function drawSpot(ctx, v, s, on) {
       const mode = v.controls?.mode;
       ctx.fillStyle = '#2d333b'; ctx.strokeStyle = '#c9d1d9'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      for (const m of Object.keys(MODE_ANGLES)) { const p = modeLabelAt(s, m); label(ctx, m, p.x, p.y, mode === m ? LIT : MUTED, 10, mode === m); }
+      for (const m of Object.keys(MODE_ANGLES)) { const p = modeLabelAt(s, m); label(ctx, m, p.x, p.y, mode === m ? GREEN : MUTED, 10, mode === m); }
       if (mode) {
         const a = ((MODE_ANGLES[mode] - 90) * Math.PI) / 180;
-        ctx.strokeStyle = LIT; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(a) * (s.r - 3), s.y + Math.sin(a) * (s.r - 3)); ctx.stroke();
+        ctx.strokeStyle = '#e6edf3'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(a) * (s.r - 3), s.y + Math.sin(a) * (s.r - 3)); ctx.stroke();
+        // the selected position's green light, as on the unit: a glowing dot on the rim
+        const lx = s.x + Math.cos(a) * (s.r + 7), ly = s.y + Math.sin(a) * (s.r + 7);
+        const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, 7);
+        glow.addColorStop(0, 'rgba(63,185,80,0.9)'); glow.addColorStop(1, 'rgba(63,185,80,0)');
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#7ee787'; ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fill();
       }
       break;
     }
@@ -338,23 +367,38 @@ function drawDial(ctx, v, s, pressed) {
     label(ctx, s.label, s.x, s.y + s.r + 8);
     return;
   }
-  // slanted wheel: a face ellipse and a grooved side band (below for F; above for G). The cap lights while pressed.
-  const band = 7, dir = s.upsideDown ? -1 : 1, bandY = s.y + dir * band;
-  ctx.fillStyle = '#20252c'; ctx.beginPath(); ctx.ellipse(s.x, bandY, s.rx, s.ry, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillRect(s.x - s.rx, Math.min(s.y, bandY), 2 * s.rx, band);
-  ctx.strokeStyle = '#7d8790'; ctx.lineWidth = 1.2;
-  for (let k = 0; k < 24; k++) {                              // grooves move with the pointer
-    const phi = rad + (k * Math.PI) / 12, c = Math.cos(phi);
-    if (s.upsideDown ? c <= 0.05 : c >= -0.05) continue;      // only the rim facing the pilot is visible
-    const x = s.x + s.rx * Math.sin(phi), y = s.y - s.ry * c;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + dir * band); ctx.stroke();
+  drawProfile(ctx, s, val, pressed);
+}
+
+/**
+ * Dial F or G seen straight-on, in profile: F's body goes straight up from its mount, then tapers in at 45 degrees to
+ * a flat top; G is the mirror image hanging below (straight down, in at 45 degrees, flat bottom). The lined grooves on
+ * the straight part scroll sideways as the dial turns (grooveShift); one groove is lighter so the motion shows. The
+ * body lights while pressed.
+ */
+function drawProfile(ctx, s, val, pressed) {
+  const w = s.w, h = s.h, x0 = s.x - w / 2, taper = 10, straight = h - taper - 4, r = w / 2;
+  const up = !s.upsideDown, base = up ? s.y + h / 2 : s.y - h / 2, dir = up ? -1 : 1;
+  const yS = base + dir * straight, yEnd = base + dir * (straight + taper);
+  // the mount between F and G: a short stub from the lever's side
+  if (up) { ctx.fillStyle = '#59636f'; rr(ctx, x0 - 4, base, w + 8, 8, 2); ctx.fill(); }
+  const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);          // round body: dark edges, light middle
+  g.addColorStop(0, '#4a525c'); g.addColorStop(0.45, pressed ? LIT : '#c3cad1'); g.addColorStop(1, '#4a525c');
+  ctx.fillStyle = g; ctx.strokeStyle = pressed ? LIT : '#d0d7de'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(x0, base); ctx.lineTo(x0, yS); ctx.lineTo(x0 + taper, yEnd); ctx.lineTo(x0 + w - taper, yEnd); ctx.lineTo(x0 + w, yS); ctx.lineTo(x0 + w, base); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // grooves on the straight part, spaced evenly round the wheel and projected; they scroll as it turns
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, Math.min(base, yS), w, straight); ctx.clip();
+  const phase = grooveShift(val, s.upsideDown);
+  for (let k = -14; k <= 14; k++) {
+    const a = (k * 5 + phase) / r;
+    if (Math.abs(a) >= Math.PI / 2) continue;
+    const gx = s.x + Math.sin(a) * r, index = ((k % 8) + 8) % 8 === 0;
+    ctx.strokeStyle = index ? '#f0f3f6' : 'rgba(30,35,42,0.7)'; ctx.lineWidth = index ? 1.6 : 1;
+    ctx.beginPath(); ctx.moveTo(gx, Math.min(base, yS) + 1); ctx.lineTo(gx, Math.max(base, yS) - 1); ctx.stroke();
   }
-  ctx.fillStyle = pressed ? LIT : '#3d444d'; ctx.strokeStyle = pressed ? LIT : '#c9d1d9'; ctx.lineWidth = pressed ? 2.5 : 1.5;
-  ctx.beginPath(); ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  const moved = dial ? !dial.centered && val > 0.02 : val > 0.02;
-  ctx.strokeStyle = pressed ? '#000' : moved ? LIT : '#e6edf3'; ctx.lineWidth = 3;          // the pointer tick
-  ctx.beginPath(); ctx.moveTo(s.x + Math.sin(rad) * s.rx * 0.35, s.y - Math.cos(rad) * s.ry * 0.35); ctx.lineTo(s.x + Math.sin(rad) * s.rx * 0.9, s.y - Math.cos(rad) * s.ry * 0.9); ctx.stroke();
-  label(ctx, s.label, s.x, s.y, pressed ? '#000' : '#e6edf3', 9, true);
+  ctx.restore();
+  label(ctx, s.label, s.x, (yS + yEnd) / 2, '#10161d', 9, true);
 }
 
 const pct = (v) => `${Math.round((v || 0) * 100)}%`;

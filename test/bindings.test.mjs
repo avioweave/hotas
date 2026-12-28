@@ -53,9 +53,9 @@ test('switches latch in software and reach the 3D airplane\'s lights and systems
   assert.equal(sceneState(a).lights.nav, false, 'everything starts off');
   assert.deepEqual(c.button('throttle', 6, true, 0), ['SW1 (6): nav lights on']);
   assert.deepEqual(c.button('throttle', 6, false, 100), []);
-  assert.equal(sceneState(a).lights.nav, true); assert.equal(c.lamps.throttle[6], true);
+  assert.equal(sceneState(a).lights.nav, true);
   c.button('throttle', 6, true, 200);
-  assert.equal(sceneState(a).lights.nav, false, 'press again: off'); assert.equal(c.lamps.throttle[6], false);
+  assert.equal(sceneState(a).lights.nav, false, 'press again: off');
   c.button('throttle', 6, false, 205); c.button('throttle', 6, true, 210);
   assert.equal(sceneState(a).lights.nav, false, 'chatter (bounce) is ignored');
   for (const [n, light] of [[7, 'beacon'], [8, 'strobe'], [9, 'taxi'], [10, 'landing'], [11, 'panel']]) {
@@ -70,7 +70,6 @@ test('switches latch in software and reach the 3D airplane\'s lights and systems
     assert.equal(sceneState(a)[key], true, `${key}: up again stays on (not a toggle)`);
     c.button('throttle', up, false, 2300); c.button('throttle', up + 1, true, 2400);
     assert.equal(sceneState(a)[key], false, `${key} off with down`);
-    assert.equal(c.lamps.throttle[up], false);
   }
   assert.equal(sceneState(createAirplane()).lights.nav, true, 'without bindings the airplane keeps its old default lights');
 });

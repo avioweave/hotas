@@ -65,7 +65,7 @@ test('ten seconds with no movement shows a hint', () => {
 
 test('the result applies to a stick', async () => {
   const bus = createMockHotas({ throttle: false, throttleSettings: false });
-  const p = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  const p = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect();
   p.setCalibration('Y', { min: 300, center: 32768, max: 65000, invert: true });
   bus.stick.set({ Y: 300 });
   assert.equal(p.state.named.pitch, 1, 'pushing to raw 300 on an inverted axis reads +1');

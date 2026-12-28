@@ -8,7 +8,7 @@ function noise(seed = 1) { let s = seed; return () => { s = (s * 1103515245 + 12
 
 async function stick(opts) {
   const bus = createMockHotas({ throttle: false, throttleSettings: false });
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null, stick: opts });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0, stick: opts });
   const p = await hotas.connect();
   return { bus, p, m: bus.stick };
 }

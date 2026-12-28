@@ -15,7 +15,7 @@ test('the chooser lists only the stick and throttle, only their Joystick collect
     { vendorId: 0x0738, productId: 0xa221, usagePage: 1, usage: 4 },
   ]);
   const bus = createMockHotas({ others: [YOKE] });
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   const a = await hotas.connect(), b = await hotas.connect();
   assert.deepEqual([a.part, b.part], ['stick', 'throttle']);
   await assert.rejects(hotas.connect(), /Nothing was picked/, 'the settings interface and the yoke never match the filters');
@@ -26,7 +26,7 @@ test('the chooser lists only the stick and throttle, only their Joystick collect
 
 test('a wrong device handed over is refused with a plain message, never opened or forgotten', async () => {
   const bus = createMockHotas({ others: [YOKE] });
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   bus.pickOnly = bus.others[0];
   await assert.rejects(hotas.connect(), (e) => e.name === 'WrongDeviceError' && e.message === 'This is Pretend yoke (294B:1900), not the stick or throttle. Pick the stick or throttle.');
   bus.pickOnly = bus.throttleSettings;
@@ -38,7 +38,7 @@ test('a wrong device handed over is refused with a plain message, never opened o
 test('shared origin: remembered devices of other pages are skipped on reconnect and plug-in, and never forgotten', async () => {
   const bus = createMockHotas({ others: [YOKE] });
   for (const m of bus.devices) bus.grant(m);           // allowed on this site before (here or on other AvioWeave pages)
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   const wrong = [];
   hotas.addEventListener('wrongdevice', (e) => wrong.push(e.detail));
   const opened = await hotas.reconnect();
@@ -70,7 +70,7 @@ test('isHotasDevice needs the right ids AND a Joystick collection', () => {
 
 test('stick events: axes by name, buttons by number with their bits, hat', async () => {
   const bus = createMockHotas();
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   const p = await hotas.connect();
   const got = [];
   for (const t of ['axis', 'button', 'hat']) p.addEventListener(t, (e) => got.push([t, { ...e.detail, part: undefined }]));
@@ -94,7 +94,7 @@ test('stick events: axes by name, buttons by number with their bits, hat', async
 
 test('the throttle decodes from its own description; power = forward', async () => {
   const bus = createMockHotas();
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   await hotas.connect();
   const t = await hotas.connect();
   assert.match(t.layoutCheck.message, /matches the known throttle layout/);
@@ -115,7 +115,7 @@ test('the throttle decodes from its own description; power = forward', async () 
 
 test('Gamepad fallback: the throttle shows 32 buttons at most (SLD and MODE missing)', async () => {
   const bus = createMockHotas({ stick: false });
-  const hotas = new Hotas({ hid: null, gamepads: bus.gamepads });
+  const hotas = new Hotas({ hid: null, gamepads: bus.gamepads, settleMs: 0 });
   bus.throttle.set({ X: 14 });
   hotas.useGamepad({ intervalMs: 5 });
   await tick(); await tick();
@@ -128,7 +128,7 @@ test('Gamepad fallback: the throttle shows 32 buttons at most (SLD and MODE miss
 
 test('Gamepad fallback: the stick by its ids, axes by usage index', async () => {
   const bus = createMockHotas({ others: [YOKE] });
-  const hotas = new Hotas({ hid: null, gamepads: bus.gamepads });
+  const hotas = new Hotas({ hid: null, gamepads: bus.gamepads, settleMs: 0 });
   bus.stick.hidDevice.opened = false;
   bus.stick.set({ X: 65535, Rz: 0 });                     // reveals it to the pretend Gamepad API
   bus.others[0].set({ X: 3 });
@@ -156,7 +156,7 @@ test('read-only: no code in src/ or demo/ sends anything to a device', () => {
 
 test('no write ever reaches a pretend device during normal use', async () => {
   const bus = createMockHotas({ others: [YOKE] });
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   await hotas.connect(); await hotas.connect();
   bus.stick.press(1); bus.throttle.set({ X: 500 });
   await hotas.forgetAll();
@@ -165,7 +165,7 @@ test('no write ever reaches a pretend device during normal use', async () => {
 
 test('Copy report text', async () => {
   const bus = createMockHotas();
-  const hotas = new Hotas({ hid: bus.hid, gamepads: null });
+  const hotas = new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 });
   const s = await hotas.connect(); const t = await hotas.connect();
   bus.stick.set({ X: 32768 }); bus.stick.press(5); bus.stick.release(5);
   s.setLabel(5, 'pinkie');
@@ -178,5 +178,5 @@ test('Copy report text', async () => {
 
 test('open failure gives a plain hint', async () => {
   const bus = createMockHotas({ failOpen: true });
-  await assert.rejects(new Hotas({ hid: bus.hid, gamepads: null }).connect(), /Could not open the stick .*unplug it/);
+  await assert.rejects(new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect(), /Could not open the stick .*unplug it/);
 });

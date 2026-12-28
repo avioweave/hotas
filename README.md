@@ -17,7 +17,7 @@ to either part.
 
 **Live demo:** https://lewismoten.github.io/avioweave-hotas/ (Chrome or Edge; works without the hardware too)
 
-> Status: 0.1.2, early. Both parts are supported. The report layouts were read from the real units' own HID
+> Status: 0.1.3, early. Both parts are supported. The report layouts were read from the real units' own HID
 > descriptions; the throttle's controls and the stick's main controls were checked on real units (see "Seen on a
 > real throttle" and "Seen on a real stick"). Still open: see "Not confirmed yet". Only macOS + Chrome has been tried.
 
@@ -85,19 +85,19 @@ toward the pilot.
 | right lever | the lever | raw Y: about 7 forward (rests at 6-7), 1023 back |
 | right lever, top left, behind the lever | trigger I | 4 |
 | right lever, top right | trigger H | 5 |
-| right lever, right side, upper | dial F (slanted, grooved wheel) | raw Z, clockwise = 255; pressing it = button 2 |
-| right lever, right side, directly below F | dial G (slanted, grooved wheel, mounted upside down, hanging over H3 and H4) | raw Rz, clockwise = 255; pressing it = button 3. Its drawing turns opposite to F for the same change, as it looks from the seat |
+| right lever, hanging off its right side, upper | dial F, seen side-on: straight up, then in at 45 degrees to a flat top; grooved | raw Z, clockwise = 255; pressing it = button 2 |
+| right lever, hanging off its right side, directly below F | dial G, the mirror image of F (straight down, in at 45 degrees, flat bottom; mounted upside down), with nothing below it | raw Rz, clockwise = 255; pressing it = button 3. Its grooves scroll opposite to F's for the same change, as it looks from the seat |
 | right lever, left of F / G, halfway between them | slide switch, labeled "SLD" (as best read: the print is hard to read) | ONE latching bit: button 33 held = right, released = left |
 | right lever, below SLD, left | E (a parallelogram button) | 1 |
 | right lever, below E | thumb stick | raw Rx: pushed forward = 255, pulled back = 0; raw Ry: up = 0, down = 255; rests at 127 / 127; pressed straight down = button 32 |
-| right lever, under G | hat H3 (silver, round), then hat H4 below it | H3: up 20, push (forward) 21, down 22, pull (back) 23; H4: 24-27 |
+| right lever, right of E (left of F / G) | hat H3 (silver, round), then hat H4 below it | H3: up 20, push (forward) 21, down 22, pull (back) 23; H4: 24-27 |
 | base, right side, 1st (right) | toggle TGL4 | up 18, down 19 |
 | base, right side, 2nd (left) | toggle TGL3 | up 16, down 17 |
 | base, right side, 3rd (right) | toggle TGL2 | up 14, down 15 |
 | base, right side, 4th (left) | toggle TGL1 | up 12, down 13 |
 | base, right side, 5th (right) | dial RTY3 | raw Dial, clockwise = 255 |
 | base, right side, 6th (left) | dial RTY4 | raw Slider, clockwise = 255 |
-| base, bottom row, left to right | MODE knob (3 positions), then rockers SW1/2, SW3/4, SW5/6, level with it | MODE: M1 = 34, M2 = 35, S1 = 36 (exactly one held); rockers: up = SW1 / SW3 / SW5 (6, 8, 10), down = SW2 / SW4 / SW6 (7, 9, 11) |
+| base, bottom row, left to right (wider than the column above, which ends over half of SW5/6) | MODE knob (3 positions; the selected one lights green), then the toggles SW1/SW2, SW3/SW4, SW5/SW6, with metal guard bars between them | MODE: M1 = 34, M2 = 35, S1 = 36 (exactly one held); each SW is one momentary toggle labeled at both ends: up = SW1 / SW3 / SW5 (6, 8, 10), down = SW2 / SW4 / SW6 (7, 9, 11) |
 
 The third MODE position is labeled "S1", as read from the first control map; a later note called it "M3". Not
 confirmed which is printed.
@@ -152,8 +152,12 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 | Dials | F, G, RTY3 and RTY4 show correctly; F and G stay where they are turned; their presses (2, 3) log correctly |
 | Thumb stick | Rx / Ry and its press (32) show correctly |
 | Hats | H3 and H4 show correctly |
-| Positions | dial F above G on the right side of the right lever; G hangs over H3 and H4; SLD left of F / G, halfway between them; trigger I at the top left, behind the lever; trigger H at the top right; the SW rockers in one row level with MODE (MODE, SW1/2, SW3/4, SW5/6, left to right), not staggered; the lever lock at the lower left of the left lever; the silver wheel rolls up / down |
-| Dial G direction | mounted upside down: turned the way the pilot turns it, it moves opposite to F, so the picture turns it the other way |
+| Positions | dials F and G hang off the right side of the right lever, F above G; G hangs free (nothing below it); SLD left of F / G, halfway between them; trigger I at the top left, behind the lever; trigger H at the top right; the SW switches in one row level with MODE (MODE, SW1/2, SW3/4, SW5/6, left to right), spread wider than the TGL / RTY column, which ends over half of SW5/6; the lever lock at the lower left of the left lever; the silver wheel rolls up / down |
+| Dials F and G, side-on | F: straight up, then in at 45 degrees to a flat top, grooved; G: the mirror image (straight down, in at 45 degrees, flat bottom) |
+| Switch row | each SW is one toggle switch labeled at both ends (SW1 top, SW2 bottom; SW3 / SW4; SW5 / SW6), looking like the TGL switches; metal guard bars between them keep a hand from bumping them; no lights beside any switch |
+| MODE light | the selected MODE position lights green |
+| Ghost presses | hands off, every 1-2 s, one byte of the button area (bytes 2-5) reads with bits 1, 2, 5, 6 (0x66) or 0, 2, 5, 6 (0x65) set for about 10 ms: both ends of switches "pressed" at once. See "Ghost presses" |
+| Dial G direction | mounted upside down: turned the way the pilot turns it, it moves opposite to F, so the picture scrolls its grooves the other way |
 | Lever ends | raw 1023 fully back; about 14 / 7 forward (0 held hard), springing back to 11 / 6-7 |
 | Printed scale | printed marks measured by eye; ± a few marks (see "The printed scale"). Not confirmed against the demo's readout yet |
 
@@ -177,6 +181,31 @@ Read on macOS + Chrome with the AvioWeave USB tester and the demo, by the owner 
 - **The Gamepad API path** for both parts: which `axes[]` hold which axis. Chrome shows at most 32 buttons, so the
   throttle's slide switch and mode knob (33-36) are missing there.
 - **Windows and Linux.** Only macOS + Chrome was tried.
+
+## Ghost presses: why some reports are ignored
+
+Seen on a real throttle, untouched: every second or two a report arrives in which one byte of the button area
+(bytes 2-5) has bits 1, 2, 5 and 6 (0x66) or 0, 2, 5 and 6 (0x65) set, and about 10 ms later the normal report comes
+back. Decoded, that is both ends of switches at once (TGL up AND down, SW1 and SW2), the dial presses, or hat
+directions, and the right lever jumps (byte 2's low bits are its top bits).
+
+What was checked: the throttle's own description (one input report, no report id, 13 bytes: X 10 bits, Y 10 bits,
+36 buttons, six 8-bit axes, no padding), the decoder (bit offsets from the description, least significant bit
+first, WebHID strips no id byte because there is none), report ids (other ids are ignored), short reports, and the
+settings interface (never opened). The bits really are in the reports as sent, so this is not a parsing mistake; it
+looks like the device or its USB connection. A raw capture (**Copy raw log**) would tell more: whether the bad
+reports are the same 13-byte report, and what else is in them.
+
+The library filters them (on by default):
+
+- a report showing both ends of one switch, or opposite directions of one hat, is ignored (`IMPOSSIBLE_PAIRS`,
+  counted in `part.stats.glitches`, logged with its hex);
+- a button change only counts once it has lasted `settleMs` (default 20 ms); one that flips back sooner is dropped
+  (`part.stats.transient`). The axes of a held-back report wait with it, so the lever doesn't jump either.
+
+`new Hotas({ settleMs: 0 })` turns the time filter off (the demo does this for its pretend devices, which answer
+clicks at once). Every report, kept or not, is sent as a `report` event (`{ reportId, length, hex, at, verdict }`);
+the demo keeps them in a raw log (**Copy raw log**) and puts the last lines in **Copy report**.
 
 ## Jitter: why a still stick keeps sending
 
@@ -303,8 +332,8 @@ The demo's bindings are one table, `BINDINGS` in `demo/bindings.js`; its Legend 
 | TGL1-TGL4, up / down | avionics bus 1, bus 2, pitot heat (shows only with teaching aids), wing de-ice boots on / off |
 | Witch hat (H1) | left free |
 
-Each light or switch shows on the 3D airplane (through the AvioWeave Hangar model's state) and as a small lamp dot
-next to its switch on the throttle picture. The trigger is "push-to-talk" on purpose: the AvioWeave demos are civil.
+Each light or switch shows on the 3D airplane (through the AvioWeave Hangar model's state); the throttle picture has
+no lamps, as the real unit has none. The trigger is "push-to-talk" on purpose: the AvioWeave demos are civil.
 
 ### Gamepad API fallback
 
@@ -367,7 +396,7 @@ makes the first Connect hand over the yoke (the wrong-device message), `?flat=1`
 7. Make the buttons do things (see "Making buttons do things"): hold the POV hat (the view swings; let go and it eases
    back), press the thumb stick in (straight ahead at once), squeeze the trigger alone ("safe") and with the pinky
    switch held ("TX"), hold H2 (trim shows under the 3D view), press SW1-SW6 and flip TGL1-TGL4 (the airplane's lights
-   change and a green dot shows beside each switch that is on).
+   change).
 8. Click **Calibrate stick** and follow the 11 steps, then **Calibrate throttle** (18 steps). Each moves on by itself.
 9. Click **Copy report** and paste it into a message (it carries both descriptions, the last reports, your labels and
    the log).
@@ -425,6 +454,7 @@ would show it.
 | `src/throttle-controls.js` | the throttle's buttons -> mode knob, slide switch, hats, toggles ...; dial readings |
 | `src/lever-scale.js` | raw lever count -> the throttle's printed scale (mark, power, extra zone) |
 | `src/calibration.js` | the auto-advancing calibration steps |
+| `src/hotas-part.js` (glitch filter) | ignores impossible reports and button changes shorter than 20 ms (see "Ghost presses") |
 | `src/toggle.js` | `createToggle`, `createSwitchPair`, `latch`: momentary buttons as on / off switches, debounced |
 | `src/gamepad.js` | Gamepad API helpers |
 | `src/report-text.js` | the Copy report text |
@@ -445,10 +475,11 @@ stream stays quiet, a slow drift still registers), both calibrations, the thrott
 point), dials and their presses, mode knob, slide switch and hats, both pictures' hit areas (each control's area hits
 its own button, no two areas overlap, the rockers' halves, the dials turn clockwise, the hats light the right element,
 each lever's notch sits beside its mark, the stick's confirmed layout, two-stage levers), the toggle helpers (edges
-and debounce), the demo's bindings (look around, arming, latched lights, trim), the shared-origin device rules, the Gamepad fallback, Copy report and the
+and debounce), the glitch filter (a replay of the real throttle's hands-off ghost reports: zero presses, zero
+binding changes), the demo's bindings (look around, arming, latched lights, trim), the shared-origin device rules, the Gamepad fallback, Copy report and the
 read-only rule. The browser test drives the demo page: pictures, 3D surfaces and propeller, raw bytes and changed
 bits, the printed scale (canvas pixels), the rolling wheel, the Legend, the bindings (the camera swings, the trigger
-needs the pinky switch, switches light the 3D airplane and a lamp dot), labels, calibration, wrong devices, and the layout at 1440x760, 1280x700 and
+needs the pinky switch, switches light the 3D airplane), ignored ghost reports and Copy raw log, labels, calibration, wrong devices, and the layout at 1440x760, 1280x700 and
 phone width.
 
 The 3D airplane comes from the AvioWeave Hangar (a dev dependency, pinned to a tag). To update it: change the tag in

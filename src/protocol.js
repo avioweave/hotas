@@ -159,7 +159,22 @@ export const THROTTLE_BUTTON_COUNT = 36;
 export const THROTTLE_BUTTON_BY_NUMBER = Object.fromEntries(THROTTLE_BUTTONS.map((b) => [b.number, b]));
 export const THROTTLE_BUTTON_BY_ID = Object.fromEntries(THROTTLE_BUTTONS.map((b) => [b.id, b]));
 /** The four-way silver hats: direction -> button number. */
+export const DEFAULT_SETTLE_MS = 20;        // a button change must last this long to count (glitch filter)
 export const THROTTLE_HATS = { H3: { up: 20, push: 21, down: 22, pull: 23 }, H4: { up: 24, push: 25, down: 26, pull: 27 } };
+
+/**
+ * Button pairs that can't both be pressed: the two ends of one switch, or opposite directions of one hat. A report
+ * showing both is not real input (see HotasPart's glitch filter). [a, b, what].
+ */
+export const IMPOSSIBLE_PAIRS = {
+  stick: [[7, 9, 'H1 up + down'], [8, 10, 'H1 right + left'], [11, 13, 'H2 up + down'], [12, 14, 'H2 right + left']],
+  throttle: [
+    [6, 7, 'SW1 + SW2'], [8, 9, 'SW3 + SW4'], [10, 11, 'SW5 + SW6'],
+    [12, 13, 'TGL1 up + down'], [14, 15, 'TGL2 up + down'], [16, 17, 'TGL3 up + down'], [18, 19, 'TGL4 up + down'],
+    [20, 22, 'H3 up + down'], [21, 23, 'H3 push + pull'], [24, 26, 'H4 up + down'], [25, 27, 'H4 push + pull'],
+    [28, 29, 'K1 up + down'], [30, 31, 'knob forward + back'],
+  ],
+};
 export const MODE_POSITIONS = ['M1', 'M2', 'S1'];
 export const MODE_BUTTON = { M1: 34, M2: 35, S1: 36 };
 export const SLD_BUTTON = 33;

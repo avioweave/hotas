@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createAirplane, fromHotas, step, sceneState, partItems, IDLE_RPM, FULL_RPM } from '../demo/airplane.js';
 import { hitStick, gripPoint, spotAt, spotLine, hitRadius, hat4Lit, povLit, stageLit, GRIP_SPOTS, BASE_SPOTS } from '../demo/stick-picture.js';
 import { STICK_BUTTON_BY_NUMBER, STICK_HATS } from '../src/index.js';
-import { hitThrottle, throttleSpots, hitBoxes, leverFromDrag, dialAngle, knobRoll, leverNotchY, scaleY, SCALE_TICKS } from '../demo/throttle-picture.js';
+import { hitThrottle, throttleSpots, hitBoxes, leverFromDrag, dialAngle, grooveShift, knobRoll, leverNotchY, scaleY, SCALE_TICKS } from '../demo/throttle-picture.js';
 import { leverScale } from '../src/index.js';
 
 test('stick X = ailerons, Y = elevator, twist = rudder, throttle = engine', () => {
@@ -161,22 +161,31 @@ test('the throttle layout as seen on the real unit', () => {
   for (let i = 1; i < boxes.length; i++) assert.ok(centerOf(boxes[i])[1] > centerOf(boxes[i - 1])[1], `${order[i]} below ${order[i - 1]}`);
   boxes.forEach((b, i) => assert.equal(centerOf(b)[0] > 426, i % 2 === 0, `${order[i]} on the ${i % 2 ? 'left' : 'right'}`));
   const at = (id) => centerOf(hitBoxes().find((b) => b.id === id));
-  // the bottom row: MODE, SW1/2, SW3/4, SW5/6 left to right, level with MODE
+  // the bottom row: MODE, SW1/2, SW3/4, SW5/6 left to right, level with MODE, spread wider than the column above:
+  // the column ends over half of SW5/6
   const row = ['MODE', 'SW1/SW2', 'SW3/SW4', 'SW5/SW6'].map(at);
-  for (let i = 1; i < row.length; i++) { assert.ok(row[i][0] > row[i - 1][0], 'left to right'); assert.ok(Math.abs(row[i][1] - row[0][1]) < 1, 'level with MODE'); }
+  for (let i = 1; i < row.length; i++) { assert.ok(row[i][0] > row[i - 1][0] + 100, 'left to right, spread out'); assert.ok(Math.abs(row[i][1] - row[0][1]) < 1, 'level with MODE'); }
   assert.ok(row[0][0] < 100 && row[0][1] > 400, 'MODE bottom left');
-  // right lever: F above G on the right, G over H3 / H4, SLD left of F / G and halfway between them
-  assert.ok(Math.abs(at('F')[0] - at('G')[0]) < 1 && at('F')[1] < at('G')[1], 'G directly below F');
-  assert.ok(at('F')[0] > at('E')[0] + 60, 'F / G on the right side of the lever');
-  assert.ok(Math.abs(at('G')[0] - at('H3')[0]) < 1 && Math.abs(at('G')[0] - at('H4')[0]) < 1 && at('G')[1] < at('H3')[1] && at('H3')[1] < at('H4')[1], 'H3 then H4 under G');
-  const G = throttleSpots().find((x) => x.id === 'G'), H3 = throttleSpots().find((x) => x.id === 'H3');
-  assert.ok(G.y + G.ry > H3.y - H3.r, 'G is drawn over the top edge of the H3 / H4 column');
-  const sld = hitBoxes().find((b) => b.id === 'SLD'), F = hitBoxes().find((b) => b.id === 'F');
-  assert.ok(sld.x + sld.w <= F.x, 'SLD left of F / G');
-  assert.ok(Math.abs(at('SLD')[1] - (throttleSpots().find((x) => x.id === 'F').y + G.y) / 2) < 1, 'SLD halfway between F and G');
+  const colRight = Math.max(...throttleSpots().filter((x) => /^(TGL|RTY)/.test(x.id)).map((x) => (x.r ? x.x + x.r : x.x + x.w)));
+  const sw56 = hitBoxes().find((b) => b.id === 'SW5/SW6');
+  assert.ok(Math.abs(colRight - (sw56.x + sw56.w / 2)) <= 3, 'the column above ends over the middle of SW5/6');
+  for (const sp of throttleSpots().filter((x) => /^SW/.test(x.id))) assert.ok(sp.look === 'toggle' && /^SW\d$/.test(sp.upLabel) && /^SW\d$/.test(sp.downLabel), `${sp.id}: one toggle, two labels`);
+  // right lever: F above G, hanging off its right side; nothing under G; SLD left of F / G and halfway between them
+  const F = throttleSpots().find((x) => x.id === 'F'), G = throttleSpots().find((x) => x.id === 'G');
+  const grip = throttleSpots().find((x) => x.lever === 'right');
+  assert.ok(F.profile && G.profile && G.upsideDown && !F.upsideDown, 'both drawn in profile; G is the mirror image');
+  assert.ok(Math.abs(F.x - G.x) < 1 && F.y < G.y, 'G directly below F');
+  assert.ok(F.x + F.w / 2 > grip.x + grip.w, 'the pair hangs off the side of the lever');
+  const under = hitBoxes().filter((b) => b.id !== 'G' && b.id !== 'F' && b.kind !== 'grip' && b.x < G.x + G.w / 2 && b.x + b.w > G.x - G.w / 2 && b.y > G.y && b.y < grip.y + grip.h);
+  assert.deepEqual(under.map((b) => b.id), [], 'nothing under G');
+  assert.ok(at('H3')[0] < G.x - G.w / 2 && at('H3')[1] < at('H4')[1] && Math.abs(at('H3')[0] - at('H4')[0]) < 1, 'H3, then H4 below it, left of the dials');
+  assert.ok(at('H3')[0] > at('E')[0], 'H3 right of E');
+  const sld = hitBoxes().find((b) => b.id === 'SLD'), Fb = hitBoxes().find((b) => b.id === 'F');
+  assert.ok(sld.x + sld.w <= Fb.x, 'SLD left of F / G');
+  assert.ok(Math.abs(at('SLD')[1] - (F.y + G.y) / 2) < 1, 'SLD halfway between F and G');
   assert.ok(at('E')[1] < at('thumb')[1], 'E above the thumb stick');
   // triggers: I top-left (behind the lever, dashed), H top-right
-  const grip = throttleSpots().find((x) => x.lever === 'right'), I = throttleSpots().find((x) => x.id === 'I'), H = throttleSpots().find((x) => x.id === 'H');
+  const I = throttleSpots().find((x) => x.id === 'I'), H = throttleSpots().find((x) => x.id === 'H');
   assert.ok(I.behind && I.x < grip.x + 20 && I.y < grip.y + 12, 'I at the top left, behind');
   assert.ok(!H.behind && H.x + H.w > grip.x + grip.w - 20 && H.y < grip.y + 12, 'H at the top right');
   // left lever: the lock at its lower left; the knob on the left corner; K1 behind
@@ -193,6 +202,9 @@ test('dials: F, RTY3, RTY4 turn clockwise on screen; G (upside down) turns the o
     assert.equal(Math.abs(a2 - a0), 270, `${b.id}: 270 degrees of travel`);
   }
   const dF = dialAngle(0.6, false) - dialAngle(0.4, false), dG = dialAngle(0.6, true) - dialAngle(0.4, true);
+  const sF = grooveShift(0.6, false) - grooveShift(0.4, false), sG = grooveShift(0.6, true) - grooveShift(0.4, true);
+  assert.ok(sF < 0 && sG > 0 && Math.abs(sF + sG) < 1e-9, 'F and G (profiles): the grooves scroll opposite ways for the same change');
+  assert.equal(grooveShift(0, false), -0); assert.ok(Math.abs(grooveShift(1, true)) > 40, 'a full turn scrolls them a long way');
   assert.ok(dF > 0 && dG < 0 && Math.abs(dF + dG) < 1e-9, 'same delta, opposite rotation');
 });
 

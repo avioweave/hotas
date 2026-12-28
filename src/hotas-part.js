@@ -26,8 +26,19 @@
 // counts once it adds up. Buttons and hats always count (see jitter.js). Smoothing (time constant in seconds, by
 // raw axis; default 0.05 s on the stick's X, Y and Rz) is applied by tick(now), which the page calls every frame:
 // part.smooth then holds the smoothed named values (roll, pitch, ...).
+//   'report'  { reportId, length, hex, at, verdict }   EVERY raw report as it arrives (before any filtering), for a
+//             raw log; verdict: 'ok' | 'repeat' | 'other report' | 'short' | 'impossible' | 'held back'
 //   'disconnect', 'log' { message }
-import { VENDOR_ID, PARTS, STICK_AXES, THROTTLE_AXES, STICK_BUTTON_BY_NUMBER, THROTTLE_BUTTON_BY_NUMBER, THROTTLE_DEFAULT_CALIBRATION, THROTTLE_CENTERED, toHex } from './protocol.js';
+//
+// Glitch filter (on by default). A real throttle was seen sending, untouched, every second or two, a report in which
+// one byte of the button area reads 0x66 or 0x65 for about 10 ms, then the normal report again: both ends of
+// switches "pressed" at once. The description and the decoding were checked byte by byte; those bits really are in
+// the report as sent. So, as a safety net:
+//   - a report in which both ends of one switch (or opposite directions of one hat) read pressed is ignored
+//     (IMPOSSIBLE_PAIRS; stats.glitches);
+//   - a button change only counts once it has lasted `settleMs` (default 20 ms): a change that flips back sooner is
+//     dropped (stats.transient). The axes of a held-back report wait with it. settleMs: 0 turns this off.
+import { VENDOR_ID, PARTS, STICK_AXES, THROTTLE_AXES, STICK_BUTTON_BY_NUMBER, THROTTLE_BUTTON_BY_NUMBER, THROTTLE_DEFAULT_CALIBRATION, THROTTLE_CENTERED, IMPOSSIBLE_PAIRS, DEFAULT_SETTLE_MS, toHex } from './protocol.js';
 import { throttleControls, dialReading } from './throttle-controls.js';
 import { leverScale } from './lever-scale.js';
 
@@ -42,6 +53,8 @@ import { isSignificant, smoothToward, DEFAULT_SIGNIFICANT_PERCENT } from './jitt
 export const DEFAULT_SMOOTHING = { stick: { X: 0.05, Y: 0.05, Rz: 0.05 }, throttle: {} };
 
 const HISTORY = 20;                        // raw reports kept for Copy report
+const nowMs = () => (globalThis.performance?.now ? globalThis.performance.now() : Date.now());
+const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
 
 export class HotasPart extends EventTarget {
   /**
@@ -73,7 +86,10 @@ export class HotasPart extends EventTarget {
     this._link = !!o.linkLevers;
     this.dialSettings = Object.fromEntries(Object.values(SPRING_DIALS).map(({ axis }) => [axis, { rest: o.dials?.[axis]?.rest ?? null, springs: o.dials?.[axis]?.springs ?? false }]));
     this._calOptions = this.part === 'throttle' ? mergeCal(THROTTLE_DEFAULT_CALIBRATION, o.calibration) : (o.calibration || {});
-    this.stats = { reports: 0, changed: 0, significant: 0 };
+    this.stats = { reports: 0, changed: 0, significant: 0, glitches: 0, transient: 0, short: 0 };
+    this.settleMs = o.settleMs ?? DEFAULT_SETTLE_MS;
+    this.impossiblePairs = o.impossiblePairs ?? IMPOSSIBLE_PAIRS[this.part];
+    this._pending = null;                  // a report whose button change has not lasted settleMs yet
     this.history = [];
     this.missingButtons = [];              // button numbers this path can't see (Gamepad API: the throttle's 33-36)
     this.userData = {};
@@ -81,7 +97,7 @@ export class HotasPart extends EventTarget {
     this._reported = {};                   // raw axis value last counted as a move, by axis name
     if (o.layout) this._useLayout(o.layout, o.layoutNote || 'game controller: axis numbers not confirmed');
     else if (!this.hidDevice) this._useLayout(inputLayout(this.part === 'stick' ? stickCollections() : throttleCollections()), 'built in');
-    this._onReport = (e) => this.handleReport(e.reportId, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength));
+    this._onReport = (e) => this.handleReport(e.reportId, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength), nowMs());
   }
 
   /** Throttle: true = the left lever drives both (power = left lever). Applies at once. */
@@ -197,16 +213,84 @@ export class HotasPart extends EventTarget {
   setLabel(number, text) { const t = String(text || '').trim(); if (t) this.labels[number] = t; else delete this.labels[number]; }
 
   // ---------------------------------------------------------------- input
-  /** A raw WebHID input report (report id + the bytes after it). */
-  handleReport(reportId, bytes) {
+  /** A raw WebHID input report (report id + the bytes after it), received at `at` ms (performance.now()). */
+  handleReport(reportId, bytes, at = nowMs()) {
     this.stats.reports++;
-    if ((reportId || 0) !== this.reportId) { if (this.stats.reports < 50) this.log(`report id ${reportId} (${bytes.length} bytes) is not the controls report; ignored`); return; }
+    const id = reportId || 0, hex = toHex(bytes);
+    const tell = (verdict) => this._emit('report', { reportId: id, length: bytes.length, hex, at, verdict });
+    if (id !== this.reportId) { tell('other report'); if (this.stats.reports < 50) this.log(`report id ${id} (${bytes.length} bytes) is not the controls report; ignored`); return; }
+    if (bytes.length < this.reportBytes) {
+      // a short report would read every button past its end as released
+      tell('short'); this.stats.short++;
+      if (this.stats.short <= 5) this.log(`ignored a short report: ${bytes.length} of ${this.reportBytes} bytes (${hex})`);
+      return;
+    }
+    this.settle(at);
+    const pending = this._pending;
     const last = this.history[this.history.length - 1];
-    if (this._lastBytes && sameBytes(this._lastBytes, bytes)) { if (last) last.repeats++; return; }
+    if (this._lastBytes && sameBytes(this._lastBytes, bytes)) {
+      if (pending) this._dropPending(at);                 // back to what it was: the held-back change was a blip
+      else if (last) last.repeats++;
+      tell('repeat');
+      return;
+    }
+    const frame = decodeReport(this.layout, reportId, bytes);
+    const bad = this.impossibleIn(frame.buttons);
+    if (bad) {
+      tell('impossible'); this.stats.glitches++;
+      this._remember(id, hex, `ignored: ${bad} at once (can't be real)`);
+      this.log(`ignored a report that can't be real (${bad} at once): id ${id}, ${bytes.length} bytes: ${hex}`);
+      return;
+    }
+    const buttonsMoved = !sameSet(frame.buttons, this.state.buttons);
+    if (this.settleMs > 0 && buttonsMoved) {
+      if (pending && sameSet(pending.frame.buttons, frame.buttons)) Object.assign(pending, { frame, bytes: bytes.slice(), hex });
+      else {
+        if (pending) this._dropPending(at);
+        this._pending = { frame, bytes: bytes.slice(), hex, id, at };
+        clearTimeout(this._settleTimer);
+        if (typeof setTimeout === 'function') this._settleTimer = setTimeout(() => this.settle(nowMs()), this.settleMs + 2);
+      }
+      tell('held back');
+      return;
+    }
+    if (pending) this._dropPending(at);
+    tell('ok');
+    this._commit(id, bytes, frame);
+  }
+
+  /** The first impossible pair in a set of pressed buttons ('TGL1 up + down'), or ''. */
+  impossibleIn(buttons) {
+    for (const [a, b, what] of this.impossiblePairs || []) if (buttons.has(a) && buttons.has(b)) return what || `buttons ${a} + ${b}`;
+    return '';
+  }
+
+  /** Count a held-back report once its button change has lasted settleMs by time `at` (ms). Called by every report and a timer. */
+  settle(at = nowMs()) {
+    const p = this._pending;
+    if (!p || at - p.at < this.settleMs) return false;
+    this._pending = null; clearTimeout(this._settleTimer);
+    this._commit(p.id, p.bytes, p.frame);
+    return true;
+  }
+
+  _dropPending(at) {
+    const p = this._pending, ms = Math.max(0, Math.round(at - p.at));
+    this._pending = null; clearTimeout(this._settleTimer);
+    this.stats.transient++;
+    this._remember(p.id, p.hex, `ignored: a button change that lasted ${ms} ms`);
+    this.log(`ignored a button change that lasted only ${ms} ms (under ${this.settleMs} ms): ${p.hex}`);
+  }
+
+  _remember(id, hex, note) {
+    this.history.push({ at: Date.now(), reportId: id, hex, repeats: 0, changed: note });
+    if (this.history.length > HISTORY) this.history.shift();
+  }
+
+  _commit(id, bytes, frame) {
     const changes = changedBits(this.report, this._lastBytes, bytes);
     this._lastBytes = bytes.slice();
-    const frame = decodeReport(this.layout, reportId, bytes);
-    this.history.push({ at: Date.now(), reportId: reportId || 0, hex: toHex(bytes), repeats: 0, changed: changedText(changes) });
+    this.history.push({ at: Date.now(), reportId: id, hex: toHex(bytes), repeats: 0, changed: changedText(changes) });
     if (this.history.length > HISTORY) this.history.shift();
     this.handleFrame(frame, bytes, changes);
   }

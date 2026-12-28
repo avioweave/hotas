@@ -69,7 +69,6 @@ export function stepLook(look, hat, dt) {
 /**
  * The demo's controls engine. Feed it button and hat events and call frame(dt) each frame.
  *   c.systems  { nav, beacon, ... }   on / off (the 3D airplane shows them)
- *   c.lamps    { throttle: { [button]: on } }   the small lamp dots next to the switches on the picture
  *   c.look     { yaw, pitch }  c.trim { pitch, rudder }  c.radio 'idle' | 'TX' | 'safe'
  * button(part, n, pressed, now) and hat(part, name, direction) return log lines (strings) for what they did.
  */
@@ -81,7 +80,6 @@ export function createControls({ requireArm = true, bindings = BINDINGS } = {}) 
     requireArm,
     bindings,
     systems: Object.fromEntries(bindings.filter((b) => b.what).map((b) => [b.what, false])),
-    lamps: { stick: {}, throttle: {} },
     look: { yaw: 0, pitch: 0 },
     pov: 'center',
     trim: { pitch: 0, rudder: 0 },
@@ -95,10 +93,10 @@ export function createControls({ requireArm = true, bindings = BINDINGS } = {}) 
         if (b.part !== part) continue;
         if (b.type === 'toggle' && b.button === n) {
           const t = latches.get(b);
-          if (t.update(pressed, now)) { c.systems[b.what] = t.on; c.lamps[part][b.button] = t.on; out.push(`${b.input}: ${SYSTEM_NAMES[b.what] || b.what} ${t.on ? 'on' : 'off'}`); }
+          if (t.update(pressed, now)) { c.systems[b.what] = t.on; out.push(`${b.input}: ${SYSTEM_NAMES[b.what] || b.what} ${t.on ? 'on' : 'off'}`); }
         } else if (b.type === 'pair' && (b.up === n || b.down === n)) {
           const s = latches.get(b);
-          if (s.update(held[part].has(b.up), held[part].has(b.down), now)) { c.systems[b.what] = s.on; c.lamps[part][b.up] = s.on; out.push(`${b.input.split(' (')[0]}: ${SYSTEM_NAMES[b.what] || b.what} ${s.on ? 'on' : 'off'}`); }
+          if (s.update(held[part].has(b.up), held[part].has(b.down), now)) { c.systems[b.what] = s.on; out.push(`${b.input.split(' (')[0]}: ${SYSTEM_NAMES[b.what] || b.what} ${s.on ? 'on' : 'off'}`); }
         } else if (b.type === 'recenter' && b.button === n && pressed) {
           c.look.yaw = 0; c.look.pitch = 0; out.push('view: straight ahead');
         } else if (b.type === 'ptt' && b.button === n) {
@@ -128,7 +126,7 @@ export function createControls({ requireArm = true, bindings = BINDINGS } = {}) 
     reset() {
       for (const t of latches.values()) t.reset();
       for (const k of Object.keys(c.systems)) c.systems[k] = false;
-      c.lamps = { stick: {}, throttle: {} }; c.look = { yaw: 0, pitch: 0 }; c.trim = { pitch: 0, rudder: 0 }; c.radio = 'idle'; c.pov = 'center';
+      c.look = { yaw: 0, pitch: 0 }; c.trim = { pitch: 0, rudder: 0 }; c.radio = 'idle'; c.pov = 'center';
       held.stick.clear(); held.throttle.clear();
     },
   };

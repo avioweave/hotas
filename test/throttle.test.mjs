@@ -26,7 +26,7 @@ test('a real-shaped report: every field and the named controls', async () => {
   writeBits(b, 19 + 32, 1, 1); writeBits(b, 19 + 34, 1, 1);
   b[7] = 255; b[8] = 127; b[9] = 0; b[10] = 127; b[11] = 200; b[12] = 50;
   const bus = createMockHotas({ stick: false });
-  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect();
   bus.throttle.rawReport(b);
   const s = t.state;
   assert.deepEqual(s.raw, decodeReport(L, 0, b).raw);
@@ -56,7 +56,7 @@ test('SLD slide switch: one latching bit (33 held = right)', async () => {
   assert.equal(throttleControls([33]).slide, 'right');
   assert.equal(throttleControls([]).slide, 'left');
   const bus = createMockHotas({ stick: false });
-  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect();
   const sides = [];
   t.addEventListener('slide', (e) => sides.push(e.detail.side));
   bus.throttle.slide('left');
@@ -115,7 +115,7 @@ test('throttle calibration: both levers, both dials, the thumb stick, RTY3 / RTY
 
 test('dials F and G read 0-100% (they stay where turned); the press is reported on its own', async () => {
   const bus = createMockHotas({ stick: false });
-  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect();
   bus.throttle.set({ Z: 130, Rz: 130 });
   bus.throttle.press(2); bus.throttle.press(3);
   const d = t.state.dials;
@@ -141,7 +141,7 @@ test('dials F and G read 0-100% (they stay where turned); the press is reported 
 
 test('dial rest (springs option) = the value seen at connect, or 128 before anything is seen', async () => {
   const bus = createMockHotas({ stick: false, throttleOptions: { rest: { X: 1023, Y: 1023, Rx: 127, Ry: 127, Z: 140, Rz: 120, Dial: 0, Slider: 0 } } });
-  const t = await new Hotas({ hid: bus.hid, gamepads: null, throttle: { dials: { Z: { springs: true }, Rz: { springs: true } } } }).connect();
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0, throttle: { dials: { Z: { springs: true }, Rz: { springs: true } } } }).connect();
   assert.equal(t.state.dials.F.rest, 128, 'nothing seen yet');
   bus.throttle.send();
   assert.deepEqual([t.state.dials.F.rest, t.state.dials.G.rest], [140, 120]);
@@ -177,7 +177,7 @@ test('the printed scale: each measured point gives its mark (±2) and power', ()
 
 test('state.levers and engine power follow the printed scale; link levers keeps both in step', async () => {
   const bus = createMockHotas({ stick: false });
-  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect();
   bus.throttle.set({ X: 679, Y: 1023 });
   assert.equal(t.state.levers.left.mark, 50);
   assert.equal(t.state.levers.right.mark, 13);
@@ -192,7 +192,7 @@ test('state.levers and engine power follow the printed scale; link levers keeps 
 
 test('RTY3 / RTY4 stay 0-100% (clockwise = 255)', async () => {
   const bus = createMockHotas({ stick: false });
-  const t = await new Hotas({ hid: bus.hid, gamepads: null }).connect();
+  const t = await new Hotas({ hid: bus.hid, gamepads: null, settleMs: 0 }).connect();
   bus.throttle.set({ Dial: 255, Slider: 0 });
   assert.equal(t.state.named.rty3, 1);
   assert.equal(t.state.named.rty4, 0);

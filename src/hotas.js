@@ -61,7 +61,9 @@ export class Hotas extends EventTarget {
     super();
     this.hid = o.hid !== undefined ? o.hid : (globalThis.navigator?.hid || null);
     this.gamepads = o.gamepads !== undefined ? o.gamepads : (globalThis.navigator?.getGamepads ? globalThis.navigator : null);
-    this.partOptions = { stick: o.stick || {}, throttle: o.throttle || {} };
+    // settleMs (both parts; default DEFAULT_SETTLE_MS): how long a button change must last to count (glitch filter)
+    const shared = o.settleMs != null ? { settleMs: o.settleMs } : {};
+    this.partOptions = { stick: { ...shared, ...(o.stick || {}) }, throttle: { ...shared, ...(o.throttle || {}) } };
     this.parts = [];
     this.opening = new Set();
     this._pads = new Map();

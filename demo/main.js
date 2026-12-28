@@ -28,10 +28,11 @@ if (bus && params.has('wrong')) bus.pickOnly = bus.others[0];
 const labels = { stick: loadLabels('stick'), throttle: loadLabels('throttle') };
 const settings = { significantPercent: 1, linkLevers: false };
 const partOptions = (part) => ({ labels: labels[part], significantPercent: settings.significantPercent, linkLevers: settings.linkLevers });
-const hotas = new Hotas(bus ? { hid: bus.hid, gamepads: bus.gamepads, stick: partOptions('stick'), throttle: partOptions('throttle') } : { stick: partOptions('stick'), throttle: partOptions('throttle') });
+// real devices keep the glitch filter (a button change must last 20 ms); pretend devices answer clicks at once
+const hotas = new Hotas(bus ? { hid: bus.hid, gamepads: bus.gamepads, settleMs: 0, stick: partOptions('stick'), throttle: partOptions('throttle') } : { stick: partOptions('stick'), throttle: partOptions('throttle') });
 const support = Hotas.support();
 const pretendBus = createMockHotas({ throttleSettings: false });
-const pretendHotas = new Hotas({ hid: pretendBus.hid, gamepads: null, stick: partOptions('stick'), throttle: partOptions('throttle') });
+const pretendHotas = new Hotas({ hid: pretendBus.hid, gamepads: null, settleMs: 0, stick: partOptions('stick'), throttle: partOptions('throttle') });
 const pretend = { stick: null, throttle: null };
 const plane = createAirplane();
 // what the buttons do (demo/bindings.js): look around, push-to-talk with the pinky switch as the arm, trim, lights
@@ -49,6 +50,21 @@ function log(text) {
   const ul = $('log'); ul.prepend(li);
   while (ul.children.length > 150) ul.lastChild.remove();
 }
+
+// ---------------------------------------------------------------- raw log: every report as it arrives (hex, report id, length)
+// Identical reports in a row are counted on one line. "Copy raw log" copies it; Copy report carries the last lines.
+const rawLog = [], RAW_MAX = 4000;
+const rawLast = {};
+function rawReport(p, d) {
+  const who = nameOf(p), key = `${who} ${d.reportId} ${d.hex}`;
+  if (rawLast[who]?.key === key) { rawLast[who].n++; rawLast[who].line.text = `${rawLast[who].line.base}  (x${rawLast[who].n})`; return; }
+  const t = ((d.at - started) / 1000).toFixed(3).padStart(8);
+  const base = `${t} s  ${who.padEnd(16)} id ${d.reportId}  ${String(d.length).padStart(2)} B  ${d.hex}${d.verdict === 'ok' || d.verdict === 'repeat' ? '' : `  <- ${d.verdict}`}`;
+  const line = { base, text: base };
+  rawLog.push(line); rawLast[who] = { key, n: 1, line };
+  if (rawLog.length > RAW_MAX) rawLog.shift();
+}
+const rawText = (n = RAW_MAX) => rawLog.slice(-n).map((l) => l.text).join('\n');
 
 // ---------------------------------------------------------------- parts
 const realParts = () => hotas.parts.filter((p) => !p.closed);
@@ -77,6 +93,7 @@ function wire(p) {
   });
   p.addEventListener('axis', (e) => { if ($('logAxes').checked) log(`${nameOf(p)}: ${e.detail.name || e.detail.axis} ${e.detail.value.toFixed(3)} (raw ${e.detail.axis} ${e.detail.raw})`); });
   p.addEventListener('log', (e) => log(`${nameOf(p)}: ${e.detail.message}`));
+  p.addEventListener('report', (e) => rawReport(p, e.detail));
 }
 
 hotas.addEventListener('connect', (e) => {
@@ -227,7 +244,7 @@ function stickView(p) {
 function throttleView(p) {
   const s = p.state, values = {};
   for (const f of p.axisFields) values[f.name] = axisPosition(s.raw[f.name], p.calibration[f.name]);
-  return { left: s.named.left, right: s.named.right, power: s.named.power, values, raw: s.raw, dials: s.dials, levers: s.levers, time: performance.now(), lamps: controls.lamps.throttle, pressed: s.buttons, controls: s.controls, labels: p.labels,
+  return { left: s.named.left, right: s.named.right, power: s.named.power, values, raw: s.raw, dials: s.dials, levers: s.levers, time: performance.now(), pressed: s.buttons, controls: s.controls, labels: p.labels,
     live: s.live, linked: p.linkLevers, missing: p.missingButtons };
 }
 const point = (canvas, e, W, H) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
@@ -315,10 +332,16 @@ async function copy(text, btn, label) {
 function reportText() {
   const a = active();
   return buildReportText({ library: `AvioWeave HOTAS ${VERSION}`, support, page: `${location.origin}${location.pathname}`, log: logLines,
-    parts: [{ part: a.stick, pretend: a.stick === pretend.stick }, { part: a.throttle, pretend: a.throttle === pretend.throttle }] });
+    parts: [{ part: a.stick, pretend: a.stick === pretend.stick }, { part: a.throttle, pretend: a.throttle === pretend.throttle }] })
+    + `\n\nRaw reports, last 80 lines (time, part, report id, length, hex; "<-" = what the glitch filter did):\n${rawText(80)}\n`;
 }
 $('copyReport').onclick = () => { demo.lastReport = reportText(); copy(demo.lastReport, $('copyReport'), 'Copy report'); };
 $('copySays').onclick = () => { demo.lastSays = saysText(); copy(demo.lastSays, $('copySays'), 'Copy'); };
+$('copyRaw').onclick = () => {
+  demo.lastRaw = `AvioWeave HOTAS ${VERSION} raw log: every report as it arrived (time, part, report id, length, hex bytes after the id).\n`
+    + `"<- held back" = waiting 20 ms, "<- impossible" = both ends of a switch at once (ignored), "<- repeat" lines are counted (xN).\n${rawText()}\n`;
+  copy(demo.lastRaw, $('copyRaw'), 'Copy raw log');
+};
 
 // ---------------------------------------------------------------- 3D, frame loop
 const view3d = params.has('flat') ? null : createView3d($('plane3d'));
@@ -354,7 +377,7 @@ function frame() {
 }
 
 const demo = {
-  hotas, bus, pretendBus, pretend, plane, view3d, controls, log: logLines, active, reportText, saysText, labels, lastReport: '', lastSays: '', version: VERSION,
+  hotas, bus, pretendBus, pretend, plane, view3d, controls, log: logLines, rawLog, rawText, active, reportText, saysText, labels, lastReport: '', lastSays: '', version: VERSION,
   /** advance the pretend airplane and redraw (tests) */
   tick(dt = 0.1) { tick(dt); return plane; },
   get calibration() { return cal; },

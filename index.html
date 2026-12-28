@@ -51,6 +51,7 @@
       </div>
       <div class="tools" id="toolsRow">
         <button type="button" id="copyReport" title="Copy a plain-text report (browser, ids, what each device says, the last reports, your labels and the log) to paste into a message">Copy report</button>
+        <button type="button" id="copyRaw" title="Copy every report as it arrived: time, part, report id, length and the bytes in hex (for tracking down ghost presses)">Copy raw log</button>
         <button type="button" id="calibrate" title="Eleven short steps: rest, then each end of the tilt, push/pull, twist and thumb stick. Each one moves on by itself once you hold the position for half a second">Calibrate stick</button>
         <button type="button" id="labelButtons" title="Press a button on the device and type what it is. Your names are kept in this browser">Label buttons</button>
         <label title="An axis only counts as moved (log, events) when it moves at least this share of its range. Real sticks jitter on their own">Moved = <select id="threshold"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option><option value="5">5%</option></select></label>
@@ -63,12 +64,13 @@
             <p><b>Throttle</b> (seen from the pilot's seat)</p>
             <ul>
               <li>Yellow = pressed, on, or turned. Each lever's yellow notch points at its printed mark; the readouts below show the mark and the power (100% at mark 100, then "+ extra"). The orange lines are the extra zone past 100 (meaning not confirmed).</li>
-              <li>F, RTY3 and RTY4: the drawing turns clockwise as you turn them clockwise. G is mounted upside down, so its drawing turns the other way, as it looks from the seat. A dial's cap lights while you press it (F = button 2, G = button 3).</li>
+              <li>F and G are drawn side-on, hanging off the right lever: turning shows as the grooves scrolling sideways (G, mounted upside down, scrolls the other way). A dial lights while you press it (F = button 2, G = button 3). RTY3 and RTY4 turn clockwise as you turn them clockwise.</li>
               <li>Dashed = behind: trigger I (behind the right lever) and rocker K1 (back of the left lever).</li>
               <li>The silver wheel on the left lever rolls up (30) or down (31): its stripes scroll that way.</li>
               <li>The small lever at the lower left of the left lever is the lever lock. The computer can't read it; "link levers" does the same in software.</li>
-              <li>MODE (M1, M2, S1; the third label is read as S1), then the rockers SW1/2, SW3/4, SW5/6: up = the odd number, down = the even one.</li>
-              <li>Green dots = a light or switch the demo has turned on (see Controls). Whether TGL1-4 spring back is not confirmed; up = on, down = off works either way.</li>
+              <li>MODE (M1, M2, S1; the third label is read as S1; the selected one lights green), then the switches SW1/SW2, SW3/SW4, SW5/SW6 with guard bars between them: up = the odd number, down = the even one.</li>
+              <li>Lights and switches the demo turns on show on the 3D airplane only (the real unit has no lamps). Whether TGL1-4 spring back is not confirmed; up = on, down = off works either way.</li>
+              <li>Reports that can't be real (both ends of a switch at once) and button changes shorter than 20 ms are ignored and logged; <b>Copy raw log</b> has every report in hex.</li>
               <li>As a game controller (Gamepad API) the browser shows only 32 buttons, so SLD and MODE (33-36) don't show.</li>
             </ul>
             <p><b>Controls</b> (what the buttons do in this demo; see "Making buttons do things" in the README)</p>

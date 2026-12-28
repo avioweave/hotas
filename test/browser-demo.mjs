@@ -79,7 +79,7 @@ check('the Legend is closed by default and explains the picture when opened', aw
 await page.click('#legend summary');
 check('Legend: G turns the other way, I and K1 dashed, the lock is not read, pinky switch, unconfirmed stick items', await page.evaluate(() => {
   const t = document.querySelector('#legend .legendBox').innerText;
-  return document.getElementById('legend').open && /G is mounted upside down/.test(t) && /Dashed = behind/.test(t) && /lever lock\. The computer can't read it/.test(t) && /Pinky switch \(6\)/.test(t) && /Not yet confirmed/.test(t);
+  return document.getElementById('legend').open && /G, mounted upside down/.test(t) && /Dashed = behind/.test(t) && /lever lock\. The computer can't read it/.test(t) && /Pinky switch \(6\)/.test(t) && /Not yet confirmed/.test(t);
 }));
 await shot({ path: `${out}/1440-legend.png` });
 await page.click('#legend summary');
@@ -217,18 +217,18 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
 // the controls do things (demo/bindings.js): POV looks around, the pinky switch arms the trigger, switches latch
 {
   await page.evaluate(() => window.demo.controls.reset());   // earlier checks clicked switches
-  const st = () => page.evaluate(() => { const c = window.demo.controls; return { look: { ...c.look }, radio: c.radio, systems: { ...c.systems }, lamps: { ...c.lamps.throttle } }; });
+  const st = () => page.evaluate(() => { const c = window.demo.controls; return { look: { ...c.look }, radio: c.radio, systems: { ...c.systems } }; });
   const cam0 = await page.evaluate(() => window.demo.view3d.camera.position.toArray());
   await page.evaluate(() => window.demo.pretendBus.stick.hat('right'));
   for (let i = 0; i < 5; i++) await page.evaluate(() => window.demo.tick(0.1));
   const held = await st(), cam1 = await page.evaluate(() => window.demo.view3d.camera.position.toArray());
   check('POV right: the view swings right while held (camera moves)', held.look.yaw > 30 && held.look.pitch === 0 && cam0.some((x, i) => Math.abs(x - cam1[i]) > 0.5));
   await page.evaluate(() => window.demo.view3d.render(0)); await page.locator('#plane3d').screenshot({ path: `${out}/look-right.png` });
-  await page.evaluate(() => window.demo.pretendBus.stick.hat('center'));
-  await page.evaluate(() => window.demo.tick(0.1));
-  const easing = await st();
+  // in one go, so the page's own frames can't slip in between: let go, read, one frame, read
+  const ease = await page.evaluate(() => { window.demo.pretendBus.stick.hat('center'); const a = window.demo.controls.look.yaw; window.demo.tick(0.1); return { a, b: window.demo.controls.look.yaw }; });
   for (let i = 0; i < 60; i++) await page.evaluate(() => window.demo.tick(0.1));
-  check('POV centered: the view eases back to straight ahead', easing.look.yaw > 0 && easing.look.yaw < held.look.yaw && (await st()).look.yaw === 0);
+  const endLook = (await st()).look;
+  check('POV centered: the view eases back to straight ahead', ease.a > 0 && ease.b > 0 && ease.b < ease.a && endLook.yaw === 0);   // the smooth ease itself is unit tested
   await page.evaluate(() => window.demo.pretendBus.stick.hat('up-left'));
   for (let i = 0; i < 5; i++) await page.evaluate(() => window.demo.tick(0.1));
   await page.evaluate(() => { window.demo.pretendBus.stick.hat('center'); window.demo.pretendBus.stick.press(4); });
@@ -258,13 +258,12 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
   await press(6); await press(10); await page.evaluate(() => { window.demo.pretendBus.throttle.release(13); window.demo.pretendBus.throttle.press(12); });
   await page.evaluate(() => window.demo.tick(0.05));
   const after3d = await render(3), px1 = await lampPx(), on = await st();
-  check('SW1 / SW5 / TGL1 latch on: nav, landing, bus 1, and the hangar model shows them', !before3d.lights.nav && !before3d.lights.landing && after3d.lights.nav && after3d.lights.landing && after3d.lit.landing && on.systems.avionicsBus1 && on.lamps[6] && on.lamps[10] && on.lamps[12]);
-  check('a green lamp dot appears beside SW1 when its light is on', px0 === 0 && px1 > 3);
+  check('SW1 / SW5 / TGL1 latch on: nav, landing, bus 1, and the hangar model shows them', !before3d.lights.nav && !before3d.lights.landing && after3d.lights.nav && after3d.lights.landing && after3d.lit.landing && on.systems.avionicsBus1);
+  check('no light dot beside SW1 (the real unit has none): the picture is unchanged there', px0 === 0 && px1 === 0);
   await page.locator('#plane3d').screenshot({ path: `${out}/lights-on.png` });
-  await page.locator('#throttlePic').screenshot({ path: `${out}/throttle-lamps.png` });
   await press(6);
   const off3d = await render(3);
-  check('SW1 pressed again: nav lights off (in the model too)', !off3d.lights.nav && off3d.lights.landing && !(await st()).lamps[6]);
+  check('SW1 pressed again: nav lights off (in the model too)', !off3d.lights.nav && off3d.lights.landing && !(await st()).systems.nav);
   await press(10); await page.evaluate(() => { window.demo.pretendBus.throttle.release(12); window.demo.pretendBus.throttle.press(13); });
   await page.evaluate(() => window.demo.tick(0.05));
   check('TGL1 down: bus 1 off; all lights back off', !(await st()).systems.avionicsBus1 && !(await render(2)).lights.landing);
@@ -272,6 +271,19 @@ await page.evaluate(() => window.demo.pretendBus.stick.set({ Rz: 2048 }));
   await page.click('#legend summary');
   check('Legend lists the Controls table from the bindings', await page.evaluate(() => document.querySelectorAll('#controlsTable tr').length >= 18 && /push-to-talk/.test(document.getElementById('controlsTable').textContent) && /Witch hat \(H1\)/.test(document.getElementById('controlsTable').textContent)));
   await page.click('#legend summary');
+}
+// ghost presses: a report with both ends of TGL switches pressed (Lewis's hands-off pattern) is ignored and shown in the raw log
+{
+  const r = await page.evaluate(() => {
+    const t = window.demo.active().throttle, before = [...t.state.buttons].sort().join(','), log0 = window.demo.log.length;
+    const bytes = t.state.bytes.slice(); bytes[4] |= 0x66;
+    window.demo.pretendBus.throttle.rawReport(bytes);
+    const rest = t.state.bytes.slice(); window.demo.pretendBus.throttle.rawReport(rest);
+    return { same: [...t.state.buttons].sort().join(',') === before, glitches: t.stats.glitches, newLog: window.demo.log.slice(log0).join('\n'), raw: window.demo.rawText(10) };
+  });
+  check('a TGL up + down report is ignored: no presses, logged with its hex, marked in the raw log', r.same && r.glitches >= 1 && /can't be real \(TGL2 up \+ down at once\)/.test(r.newLog) && !/button 14 \(/.test(r.newLog) && /id 0  13 B .*<- impossible/.test(r.raw));
+  await page.click('#copyRaw');
+  check('Copy raw log copies every report with id, length and hex', await page.evaluate(() => /raw log: every report/.test(window.demo.lastRaw) && /pretend throttle +id 0  13 B /.test(window.demo.lastRaw)));
 }
 // close crops of the throttle picture in set states (through the pretend throttle)
 {
