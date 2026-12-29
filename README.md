@@ -6,7 +6,7 @@ AvioWeave HOTAS. Part of the AvioWeave family of browser-based flight simulator 
 of open-source libraries that connects physical flight simulator hardware to web browsers, enabling cross-platform
 cockpit integration without manufacturer-specific desktop software.
 
-**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+**See the family together:** [AvioWeave Sim](https://github.com/avioweave/sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://avioweave.github.io/sim/ All AvioWeave libraries: https://github.com/avioweave and https://avioweave.github.io/
 
 This library reads a two-part hands-on-throttle-and-stick set, a flight stick and a twin throttle, straight from a web
 page. From the **stick**: how far it is tilted left/right and pushed/pulled, how far it is twisted, its small thumb
@@ -17,7 +17,7 @@ slide switch and a 3-position mode knob. It turns the raw reports into plain val
 (WebHID, with a Gamepad API fallback), no dependencies, no build step. **Read-only:** the library never sends anything
 to either part.
 
-**Live demo:** https://lewismoten.github.io/avioweave-hotas/ (Chrome or Edge; works without the hardware too)
+**Live demo:** https://avioweave.github.io/hotas/ (Chrome or Edge; works without the hardware too)
 
 > Status: 0.1.5, early. Both parts are supported. The report layouts were read from the real units' own HID
 > descriptions; the throttle's controls and the stick's main controls were checked on real units (see "Seen on a
@@ -355,7 +355,7 @@ Chrome shows at most 32 buttons, so the throttle's 33-36 are missing (the demo s
 
 ## Try the demo
 
-Open the [live demo](https://lewismoten.github.io/avioweave-hotas/), or serve the folder through any web server:
+Open the [live demo](https://avioweave.github.io/hotas/), or serve the folder through any web server:
 
 ```sh
 python3 -m http.server 8000     # then open http://localhost:8000/
@@ -388,7 +388,7 @@ makes the first Connect hand over the yoke (the wrong-device message), `?flat=1`
 
 ### Hands-on test
 
-1. Open the [live demo](https://lewismoten.github.io/avioweave-hotas/) in Chrome. Click **Connect stick or throttle**
+1. Open the [live demo](https://avioweave.github.io/hotas/) in Chrome. Click **Connect stick or throttle**
    and pick the stick; click it again and pick the throttle. Only those two should be listed (one entry each). The
    status line should read "Stick: connected · Throttle: connected", and the log should say each layout matches.
 2. Leave the stick alone for a few seconds. The "reports" count rises (jitter) but "real changes" should not, and the

@@ -1,5 +1,5 @@
 {
-  "name": "@lewismoten/avioweave-hotas",
+  "name": "@avioweave/hotas",
   "version": "0.1.5",
   "description": "AvioWeave HOTAS. Part of the AvioWeave family of browser-based flight simulator peripherals.",
   "type": "module",
@@ -29,13 +29,16 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lewismoten/avioweave-hotas.git"
+    "url": "git+https://github.com/avioweave/hotas.git"
   },
-  "homepage": "https://lewismoten.github.io/avioweave-hotas/",
+  "homepage": "https://avioweave.github.io/hotas/",
   "bugs": {
-    "url": "https://github.com/lewismoten/avioweave-hotas/issues"
+    "url": "https://github.com/avioweave/hotas/issues"
   },
   "devDependencies": {
-    "@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.5"
+    "@avioweave/hangar": "github:avioweave/hangar#v0.6.5"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
