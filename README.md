@@ -6,6 +6,8 @@ AvioWeave HOTAS. Part of the AvioWeave family of browser-based flight simulator 
 of open-source libraries that connects physical flight simulator hardware to web browsers, enabling cross-platform
 cockpit integration without manufacturer-specific desktop software.
 
+**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+
 This library reads a two-part hands-on-throttle-and-stick set, a flight stick and a twin throttle, straight from a web
 page. From the **stick**: how far it is tilted left/right and pushed/pulled, how far it is twisted, its small thumb
 stick, its POV hat, two 4-way hats and its buttons. From the **throttle**: its two levers (with where they sit on the
